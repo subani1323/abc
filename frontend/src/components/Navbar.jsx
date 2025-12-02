@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { signOut } from "firebase/auth";
 import { auth } from "../firebase";
 import { FaDatabase, FaPowerOff } from "react-icons/fa";
-import companyLogo from "../Assets/logo.jpeg";
+import companyLogo from "../Assets/logo3.jpg";
 import DatabaseLoginModal from "./DatabaseLoginModal";
 import { toast } from "react-toastify";
 
@@ -41,7 +41,7 @@ export default function Navbar({ user }) {
 
         {/* Center - Company Name */}
         <div className="absolute left-1/2 transform -translate-x-1/2 text-3xl font-bold">
-          Homelife Top Star Realty Inc., Brokerage
+          ABC Realty Inc., Brokerage
         </div>
 
         {/* Right - Database Icon and Sign Out Button */}

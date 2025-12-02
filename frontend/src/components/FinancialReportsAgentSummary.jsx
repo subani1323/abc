@@ -354,7 +354,7 @@ const FinancialReportsAgentPaymentSummary = () => {
       </head>
       <body>
         <div class="header">
-          <div class="company-name">Homelife Top Star Realty  Inc., Brokerage</div>
+          <div class="company-name">ABC Realty Inc., Brokerage</div>
           <div class="report-title">Agent Payment Summary Report</div>
           <div class="report-subtitle">Agent Commission Summary by Agent</div>
           <div class="report-info">

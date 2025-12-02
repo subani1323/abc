@@ -389,7 +389,7 @@ const RealEstateTrustPayments = () => {
 
           amount: chequeAmount,
 
-          recipient: "Bestway Real Estate Ltd., Brokerage",
+          recipient: "ABC Realty Inc., Brokerage",
 
           chequeDate: formState.chequeDate,
         }
@@ -415,9 +415,9 @@ const RealEstateTrustPayments = () => {
           eftNumber: eftResponse.data.eftNumber,
 
           paidTo: {
-            name: "Bestway Real Estate Ltd., Brokerage",
+            name: "ABC Realty Inc., Brokerage",
 
-            address: "500 ST. GEORGE STREET",
+            address: "634 Champlain St",
           },
 
           trade: tradeAddress,
@@ -434,12 +434,12 @@ const RealEstateTrustPayments = () => {
 
           secondPartyLabel: partyNames.secondPartyLabel,
 
-          payTo: "Bestway Real Estate Ltd., Brokerage",
+          payTo: "ABC Realty Inc., Brokerage",
 
           orderOf: {
-            address: "500 ST. GEORGE STREET",
+            address: "634 Champlain St",
 
-            cityProvincePostal: "Moncton, NB E13 1YC",
+            cityProvincePostal: "Dieppe, NB E1A 1P4",
           },
 
           note: `${trade.tradeNumber} ${tradeAddress}`,
@@ -1050,7 +1050,7 @@ const RealEstateTrustPayments = () => {
 
             <input
               type="text"
-              value="Homelife Top Star Realty Inc., Brokerage"
+              value="ABC Realty Inc., Brokerage"
               readOnly
               className="mt-1 block w-full rounded-md border-gray-300 bg-gray-100 shadow-sm"
             />
@@ -1065,7 +1065,7 @@ const RealEstateTrustPayments = () => {
 
             <input
               type="text"
-              value="9889 Markham Road, Suite 201"
+              value="634 Champlain St"
               readOnly
               className="mt-1 block w-full rounded-md border-gray-300 bg-gray-100 shadow-sm"
             />
@@ -1104,7 +1104,7 @@ const RealEstateTrustPayments = () => {
 
             <input
               type="text"
-              value="L6E OB7"
+              value="E1A 1P4"
               readOnly
               className="mt-1 block w-full rounded-md border-gray-300 bg-gray-100 shadow-sm"
             />

@@ -392,7 +392,7 @@ const DisbursementsJournals = () => {
       <!DOCTYPE html>
       <html>
         <head>
-          <title>Disbursements Journal - Homelife Top Star Realty  Inc., Brokerage </title>
+          <title>Disbursements Journal - ABC Realty Inc., Brokerage </title>
           <style>
             body {
               font-family: Arial, sans-serif;
@@ -473,8 +473,8 @@ const DisbursementsJournals = () => {
         </head>
         <body>
           <div class="header">
-            <img src="/logo1.jpg" alt="Company Logo" class="company-logo" />
-            <div class="company-name">SAVEMAX 365 REALTY, BROKERAGE</div>
+            <img src="/logo3.jpg" alt="Company Logo" class="company-logo" />
+            <div class="company-name">ABC Realty Inc., Brokerage</div>
             <div class="report-title">${
               activeSection === "general-account"
                 ? "AR & Disbursements Journal"
@@ -679,13 +679,13 @@ const DisbursementsJournals = () => {
                 <div className="text-center mb-6">
                   <div className="flex justify-center items-center mb-4">
                     <img
-                      src="/logo.jpeg"
+                      src="/logo3.jpg"
                       alt="Company Logo"
                       className="h-16 w-16 mr-4"
                     />
                     <div>
                       <h1 className="text-2xl font-bold text-gray-800">
-                      Homelife Top Star Realty  Inc., Brokerage 
+                      ABC Realty Inc., Brokerage 
                       </h1>
                       <h2 className="text-xl font-semibold text-gray-700 mt-2">
                         {activeSection === "general-account"

@@ -32,6 +32,7 @@ const initialAgent = {
   netCommission: "",
   lead: "No",
   alreadyAdded: false,
+  transactionType: "", // "LISTING" or "SELLING" for AGENT DOUBLE ENDER
 };
 
 const initialSaleClosing = {
@@ -105,6 +106,61 @@ const AgentCommissionInfo = ({
     // eslint-disable-next-line
   }, [agent.awardAmount, agent.percentage, agent.feeInfo, agent.feesDeducted]);
 
+  // Recalculate award amount when transactionType changes for AGENT DOUBLE ENDER
+  useEffect(() => {
+    if (classification === "AGENT DOUBLE ENDER" && commissionData) {
+      // Automatically determine transaction type if not set
+      let transactionType = agent.transactionType;
+      if (!transactionType && agent.agentId) {
+        // Check what transaction types already exist for this agent
+        const hasListing = agents.some(
+          (a) =>
+            a.agentId === agent.agentId &&
+            a.classification === "AGENT DOUBLE ENDER" &&
+            a.transactionType === "LISTING"
+        );
+        const hasSelling = agents.some(
+          (a) =>
+            a.agentId === agent.agentId &&
+            a.classification === "AGENT DOUBLE ENDER" &&
+            a.transactionType === "SELLING"
+        );
+
+        // Automatically set transaction type - Listing first, then Selling
+        if (!hasListing) {
+          transactionType = "LISTING";
+        } else if (!hasSelling) {
+          transactionType = "SELLING";
+        } else {
+          // Both already added, default to Listing
+          transactionType = "LISTING";
+        }
+      } else if (!transactionType) {
+        // No agent ID yet, default to Listing
+        transactionType = "LISTING";
+      }
+
+      let calculatedAwardAmount = "0.00";
+      if (transactionType === "LISTING") {
+        const listingAmount = parseFloat(commissionData.listingAmount) || 0;
+        calculatedAwardAmount = listingAmount.toFixed(2);
+      } else if (transactionType === "SELLING") {
+        const sellingAmount = parseFloat(commissionData.sellingAmount) || 0;
+        calculatedAwardAmount = sellingAmount.toFixed(2);
+      }
+
+      // Only update if different to avoid loops
+      if (agent.awardAmount !== calculatedAwardAmount || agent.transactionType !== transactionType) {
+        const updatedAgent = {
+          ...agent,
+          transactionType: transactionType,
+          awardAmount: calculatedAwardAmount,
+        };
+        setAgent(calculateFees(updatedAgent));
+      }
+    }
+  }, [agent.transactionType, agent.agentId, classification, commissionData, agents]);
+
   // Auto-calculate second agent percentage when first agent percentage is set
   useEffect(() => {
     // Apply auto-calculation for both LISTING SIDE and CO-OPERATING SIDE classifications
@@ -130,6 +186,11 @@ const AgentCommissionInfo = ({
   // Calculate award amount based on classification and commission data
   useEffect(() => {
     if (classification && commissionData) {
+      // Skip AGENT DOUBLE ENDER here - handled by the transactionType-specific effect
+      if (classification === "AGENT DOUBLE ENDER") {
+        return;
+      }
+
       let calculatedAwardAmount = "0.00";
 
       if (classification === "LISTING SIDE") {
@@ -166,6 +227,10 @@ const AgentCommissionInfo = ({
       setAgent((prev) => ({
         ...prev,
         classification: classification,
+        // Don't auto-set transactionType here - let the useEffect handle it based on existing agents
+        transactionType: classification !== "AGENT DOUBLE ENDER" 
+          ? "" 
+          : prev.transactionType,
       }));
 
       // Clear agent information when switching to CO-OPERATING SIDE
@@ -185,7 +250,7 @@ const AgentCommissionInfo = ({
     }
   }, [classification]);
 
-  // Auto-populate agent information from selected listing (only for new trades and LISTING SIDE)
+    // Auto-populate agent information from selected listing (for LISTING SIDE and AGENT DOUBLE ENDER)
   useEffect(() => {
     console.log("selectedListing in AgentCommissionInfo:", selectedListing);
     console.log("selectedListing type:", typeof selectedListing);
@@ -205,10 +270,10 @@ const AgentCommissionInfo = ({
       return;
     }
 
-    // Only auto-populate if classification is LISTING SIDE
-    if (classification !== "LISTING SIDE") {
+    // Auto-populate if classification is LISTING SIDE or AGENT DOUBLE ENDER
+    if (classification !== "LISTING SIDE" && classification !== "AGENT DOUBLE ENDER") {
       console.log(
-        "Classification is not LISTING SIDE - not auto-populating agent information"
+        "Classification is not LISTING SIDE or AGENT DOUBLE ENDER - not auto-populating agent information"
       );
       return;
     }
@@ -441,6 +506,24 @@ const AgentCommissionInfo = ({
     });
   };
 
+  // Check if agent is already added (with transaction type for AGENT DOUBLE ENDER)
+  const isAgentAlreadyAdded = (agentId, agentClassification, transactionType) => {
+    if (!agentId) return false;
+
+    if (agentClassification === "AGENT DOUBLE ENDER") {
+      // For AGENT DOUBLE ENDER, check if this agent with this transactionType already exists
+      return agents.some(
+        (a) =>
+          a.agentId === agentId &&
+          a.classification === "AGENT DOUBLE ENDER" &&
+          a.transactionType === transactionType
+      );
+    } else {
+      // For other classifications, check if agentId already exists
+      return agents.some((a) => a.agentId === agentId);
+    }
+  };
+
   const calculateFees = (agentObj) => {
     // Calculate amount based on award amount and percentage
     const awardAmount = parseFloat(agentObj.awardAmount) || 0;
@@ -510,19 +593,67 @@ const AgentCommissionInfo = ({
   const handleAddAgent = (e) => {
     e.preventDefault();
 
-    // Prevent adding agents that are already added
-    if (agent.alreadyAdded) {
-      toast.error("This agent has already been added to the list.");
-      return;
-    }
-
     // Validate mandatory fields
     if (!validateForm()) {
       return;
     }
 
-    // Store the agent data and show buyer rebate popup
-    setPendingAgent(agent);
+    // For AGENT DOUBLE ENDER, automatically determine transaction type based on what's already added
+    let transactionType = agent.transactionType;
+    if (classification === "AGENT DOUBLE ENDER" && !transactionType) {
+      // Check what transaction types already exist for this agent
+      const hasListing = agents.some(
+        (a) =>
+          a.agentId === agent.agentId &&
+          a.classification === "AGENT DOUBLE ENDER" &&
+          a.transactionType === "LISTING"
+      );
+      const hasSelling = agents.some(
+        (a) =>
+          a.agentId === agent.agentId &&
+          a.classification === "AGENT DOUBLE ENDER" &&
+          a.transactionType === "SELLING"
+      );
+
+      // Automatically set transaction type - Listing first, then Selling
+      if (!hasListing) {
+        transactionType = "LISTING";
+      } else if (!hasSelling) {
+        transactionType = "SELLING";
+      } else {
+        // Both already added, default to Listing
+        transactionType = "LISTING";
+      }
+
+      // Update agent with determined transaction type
+      setAgent((prev) => ({
+        ...prev,
+        transactionType: transactionType,
+      }));
+    }
+
+    // Check if agent is already added (with transaction type for AGENT DOUBLE ENDER)
+    const alreadyAdded = isAgentAlreadyAdded(
+      agent.agentId,
+      agent.classification,
+      transactionType || agent.transactionType
+    );
+
+    if (alreadyAdded) {
+      const message =
+        classification === "AGENT DOUBLE ENDER"
+          ? `This agent with ${transactionType || agent.transactionType} transaction type has already been added.`
+          : "This agent has already been added to the list.";
+      toast.error(message);
+      return;
+    }
+
+    // Store the agent data with determined transaction type and show buyer rebate popup
+    const agentWithTransactionType = {
+      ...agent,
+      transactionType: transactionType || agent.transactionType,
+    };
+    setPendingAgent(agentWithTransactionType);
     setShowBuyerRebateModal(true);
   };
 
@@ -625,10 +756,43 @@ const AgentCommissionInfo = ({
       }
     }
 
+    // Determine next transaction type for AGENT DOUBLE ENDER
+    let nextTransactionType = "";
+    if (classification === "AGENT DOUBLE ENDER") {
+      // Check existing agents including the one we just added
+      const updatedAgentsList = editingIndex !== null 
+        ? agents 
+        : [...agents, agentWithRebate];
+      
+      const hasListing = updatedAgentsList.some(
+        (a) =>
+          a.classification === "AGENT DOUBLE ENDER" &&
+          a.transactionType === "LISTING" &&
+          a.agentId === agentWithRebate.agentId
+      );
+      const hasSelling = updatedAgentsList.some(
+        (a) =>
+          a.classification === "AGENT DOUBLE ENDER" &&
+          a.transactionType === "SELLING" &&
+          a.agentId === agentWithRebate.agentId
+      );
+
+      if (agentWithRebate.transactionType === "LISTING" && !hasSelling) {
+        nextTransactionType = "SELLING";
+      } else if (agentWithRebate.transactionType === "SELLING" && !hasListing) {
+        nextTransactionType = "LISTING";
+      } else {
+        // Both transactions added, allow user to select or start fresh
+        nextTransactionType = "LISTING";
+      }
+    }
+
     setAgent({
       ...initialAgent,
       classification: agent.classification, // Preserve classification
-      alreadyAdded: false, // Reset the alreadyAdded flag
+      transactionType: nextTransactionType, // Set next transaction type for AGENT DOUBLE ENDER
+      agentId: classification === "AGENT DOUBLE ENDER" ? agentWithRebate.agentId : "", // Keep agent ID for AGENT DOUBLE ENDER to allow second transaction
+      agentName: classification === "AGENT DOUBLE ENDER" ? agentWithRebate.agentName : "", // Keep agent name for AGENT DOUBLE ENDER
     });
     setSelectedListingAgentIndex(0); // Reset to first available agent
 
@@ -644,11 +808,21 @@ const AgentCommissionInfo = ({
       } else if (classification === "CO-OPERATING SIDE") {
         const sellingAmount = parseFloat(commissionData.sellingAmount) || 0;
         calculatedAwardAmount = sellingAmount.toFixed(2);
+      } else if (classification === "AGENT DOUBLE ENDER") {
+        // Set award amount based on next transaction type
+        if (nextTransactionType === "LISTING") {
+          const listingAmount = parseFloat(commissionData.listingAmount) || 0;
+          calculatedAwardAmount = listingAmount.toFixed(2);
+        } else if (nextTransactionType === "SELLING") {
+          const sellingAmount = parseFloat(commissionData.sellingAmount) || 0;
+          calculatedAwardAmount = sellingAmount.toFixed(2);
+        }
       }
 
       setAgent((prev) => ({
         ...prev,
         awardAmount: calculatedAwardAmount,
+        transactionType: nextTransactionType, // Also set transaction type
       }));
     }
 
@@ -690,7 +864,7 @@ const AgentCommissionInfo = ({
     }
 
     // Auto-populate agent information from selected listing if available
-    if (selectedListing && classification === "LISTING SIDE") {
+    if (selectedListing && (classification === "LISTING SIDE" || classification === "AGENT DOUBLE ENDER")) {
       const availableAgents = getAvailableListingAgents();
       if (availableAgents.length > 0) {
         const firstAvailableAgent = availableAgents[0];
@@ -760,7 +934,7 @@ const AgentCommissionInfo = ({
       }
 
       // Auto-populate agent information from selected listing if available
-      if (selectedListing && classification === "LISTING SIDE") {
+      if (selectedListing && (classification === "LISTING SIDE" || classification === "AGENT DOUBLE ENDER")) {
         const availableAgents = getAvailableListingAgents();
         if (availableAgents.length > 0) {
           const firstAvailableAgent = availableAgents[0];
@@ -784,6 +958,11 @@ const AgentCommissionInfo = ({
               const sellingAmount =
                 parseFloat(commissionData.sellingAmount) || 0;
               calculatedAwardAmount = sellingAmount.toFixed(2);
+            } else if (classification === "AGENT DOUBLE ENDER") {
+              // Default to listing amount for AGENT DOUBLE ENDER after deletion
+              const listingAmount =
+                parseFloat(commissionData.listingAmount) || 0;
+              calculatedAwardAmount = listingAmount.toFixed(2);
             }
 
             setAgent((prev) => ({
@@ -935,12 +1114,12 @@ const AgentCommissionInfo = ({
                   </option>
                 ))}
               </select>
-            ) : agent.classification === "LISTING SIDE" &&
+            ) : (agent.classification === "LISTING SIDE" || agent.classification === "AGENT DOUBLE ENDER") &&
               selectedListing &&
               selectedListing.agents &&
               selectedListing.agents.length > 1 &&
               getAvailableListingAgents().length > 0 ? (
-              // Dropdown for LISTING SIDE when there are available agents
+              // Dropdown for LISTING SIDE or AGENT DOUBLE ENDER when there are available agents
               <select
                 name="listingAgentSelect"
                 value={selectedListingAgentIndex}
@@ -959,7 +1138,7 @@ const AgentCommissionInfo = ({
                   </option>
                 ))}
               </select>
-            ) : agent.classification === "LISTING SIDE" &&
+            ) : (agent.classification === "LISTING SIDE" || agent.classification === "AGENT DOUBLE ENDER") &&
               selectedListing &&
               selectedListing.agents &&
               selectedListing.agents.length > 1 &&
@@ -996,7 +1175,7 @@ const AgentCommissionInfo = ({
                       ? "border-red-500"
                       : "border-gray-300"
                   }`}
-                  readOnly={agent.classification === "LISTING SIDE"}
+                  readOnly={agent.classification === "LISTING SIDE" || agent.classification === "AGENT DOUBLE ENDER"}
                 />
                 <input
                   name="agentName"
@@ -1008,11 +1187,11 @@ const AgentCommissionInfo = ({
                       ? "border-red-500"
                       : "border-gray-300"
                   }`}
-                  readOnly={agent.classification === "LISTING SIDE"}
+                  readOnly={agent.classification === "LISTING SIDE" || agent.classification === "AGENT DOUBLE ENDER"}
                 />
               </>
             )}
-            {agent.classification === "LISTING SIDE" &&
+            {(agent.classification === "LISTING SIDE" || agent.classification === "AGENT DOUBLE ENDER") &&
               selectedListing &&
               selectedListing.agents &&
               selectedListing.agents.length > 1 &&
@@ -1021,7 +1200,7 @@ const AgentCommissionInfo = ({
                   Select from remaining listing agents
                 </p>
               )}
-            {agent.classification === "LISTING SIDE" &&
+            {(agent.classification === "LISTING SIDE" || agent.classification === "AGENT DOUBLE ENDER") &&
               selectedListing &&
               selectedListing.agents &&
               selectedListing.agents.length > 1 &&
@@ -1030,7 +1209,7 @@ const AgentCommissionInfo = ({
                   All listing agents have been added
                 </p>
               )}
-            {agent.classification === "LISTING SIDE" &&
+            {(agent.classification === "LISTING SIDE" || agent.classification === "AGENT DOUBLE ENDER") &&
               (!selectedListing ||
                 !selectedListing.agents ||
                 selectedListing.agents.length <= 1) && (
@@ -1050,7 +1229,59 @@ const AgentCommissionInfo = ({
                   All co-operating agents have been added
                 </p>
               )}
-            {agent.alreadyAdded && (
+            {agent.classification === "AGENT DOUBLE ENDER" &&
+              agent.agentId &&
+              (() => {
+                const hasListing = agents.some(
+                  (a) =>
+                    a.agentId === agent.agentId &&
+                    a.classification === "AGENT DOUBLE ENDER" &&
+                    a.transactionType === "LISTING"
+                );
+                const hasSelling = agents.some(
+                  (a) =>
+                    a.agentId === agent.agentId &&
+                    a.classification === "AGENT DOUBLE ENDER" &&
+                    a.transactionType === "SELLING"
+                );
+                if (agent.transactionType === "LISTING" && hasListing) {
+                  return (
+                    <p className="text-xs text-red-500 mt-1 font-medium">
+                      This agent with Listing transaction type has already been added
+                    </p>
+                  );
+                }
+                if (agent.transactionType === "SELLING" && hasSelling) {
+                  return (
+                    <p className="text-xs text-red-500 mt-1 font-medium">
+                      This agent with Selling transaction type has already been added
+                    </p>
+                  );
+                }
+                if (hasListing && hasSelling) {
+                  return (
+                    <p className="text-xs text-orange-500 mt-1 font-medium">
+                      Both transactions for this agent have been added
+                    </p>
+                  );
+                }
+                if (hasListing && !hasSelling && agent.transactionType !== "SELLING") {
+                  return (
+                    <p className="text-xs text-blue-500 mt-1">
+                      Listing transaction added. You can add Selling transaction for this agent.
+                    </p>
+                  );
+                }
+                if (hasSelling && !hasListing && agent.transactionType !== "LISTING") {
+                  return (
+                    <p className="text-xs text-blue-500 mt-1">
+                      Selling transaction added. You can add Listing transaction for this agent.
+                    </p>
+                  );
+                }
+                return null;
+              })()}
+            {agent.classification !== "AGENT DOUBLE ENDER" && agent.alreadyAdded && (
               <p className="text-xs text-red-500 mt-1 font-medium">
                 This agent has already been added to the list
               </p>
@@ -1139,7 +1370,13 @@ const AgentCommissionInfo = ({
               readOnly
             />
             <p className="text-xs text-gray-500 mt-1">
-              Auto-calculated from Commission Income selling amount
+              {agent.classification === "AGENT DOUBLE ENDER"
+                ? agent.transactionType === "LISTING"
+                  ? "Auto-calculated from Commission Income listing amount"
+                  : agent.transactionType === "SELLING"
+                  ? "Auto-calculated from Commission Income selling amount"
+                  : "Auto-calculated from Commission Income (Listing for first transaction, Selling for second)"
+                : "Auto-calculated from Commission Income selling amount"}
             </p>
           </div>
           <div>
@@ -1237,15 +1474,37 @@ const AgentCommissionInfo = ({
           <button
             type="submit"
             className={`px-6 py-2 rounded font-semibold ${
-              agent.alreadyAdded
+              classification === "AGENT DOUBLE ENDER" &&
+              isAgentAlreadyAdded(
+                agent.agentId,
+                agent.classification,
+                agent.transactionType
+              )
+                ? "bg-gray-400 text-gray-600 cursor-not-allowed"
+                : classification !== "AGENT DOUBLE ENDER" && agent.alreadyAdded
                 ? "bg-gray-400 text-gray-600 cursor-not-allowed"
                 : "bg-blue-900 text-white"
             }`}
-            disabled={agent.alreadyAdded}
+            disabled={
+              classification === "AGENT DOUBLE ENDER"
+                ? isAgentAlreadyAdded(
+                    agent.agentId,
+                    agent.classification,
+                    agent.transactionType
+                  )
+                : agent.alreadyAdded
+            }
           >
             {editingIndex !== null
               ? "Update Agent"
-              : agent.alreadyAdded
+              : classification === "AGENT DOUBLE ENDER" &&
+                isAgentAlreadyAdded(
+                  agent.agentId,
+                  agent.classification,
+                  agent.transactionType
+                )
+              ? "Agent Transaction Already Added"
+              : classification !== "AGENT DOUBLE ENDER" && agent.alreadyAdded
               ? "Agent Already Added"
               : "Add Agent"}
           </button>
@@ -1381,6 +1640,11 @@ const AgentCommissionInfo = ({
               <th className="px-4 py-2 border-b border-r text-left">
                 Classification
               </th>
+              {classification === "AGENT DOUBLE ENDER" && (
+                <th className="px-4 py-2 border-b border-r text-left">
+                  Transaction Type
+                </th>
+              )}
               <th className="px-4 py-2 border-b border-r text-left">Lead</th>
               <th className="px-4 py-2 border-b border-r text-left">Amount</th>
               <th className="px-4 py-2 border-b border-r text-left">Tax</th>
@@ -1393,7 +1657,7 @@ const AgentCommissionInfo = ({
           <tbody>
             {agents.length === 0 ? (
               <tr>
-                <td colSpan={9} className="text-center py-4 text-gray-500">
+                <td colSpan={classification === "AGENT DOUBLE ENDER" ? 10 : 9} className="text-center py-4 text-gray-500">
                   No agents added yet.
                 </td>
               </tr>
@@ -1404,6 +1668,11 @@ const AgentCommissionInfo = ({
                   <td className="px-4 py-2 border-b border-r">
                     {a.classification}
                   </td>
+                  {classification === "AGENT DOUBLE ENDER" && (
+                    <td className="px-4 py-2 border-b border-r">
+                      {a.transactionType || "-"}
+                    </td>
+                  )}
                   <td className="px-4 py-2 border-b border-r">{a.lead}</td>
                   <td className="px-4 py-2 border-b border-r">{a.amount}</td>
                   <td className="px-4 py-2 border-b border-r">{a.tax}</td>

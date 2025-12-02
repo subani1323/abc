@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import Navbar from "../components/Navbar";
 import FinanceSidebar from "../components/FinanceSidebar";
-import logo1 from "../Assets/logo.jpeg";
+import logo1 from "../Assets/logo3.jpg";
 import axiosInstance from "../config/axios";
 
 // Add print styles
@@ -181,7 +181,7 @@ function IncomeStatementWithDate() {
       <!DOCTYPE html>
       <html>
         <head>
-          <title>Income Statement - Homelife Top Star Realty Inc., Brokerage</title>
+          <title>Income Statement - ABC Realty Inc., Brokerage</title>
           <style>
             body {
               font-family: Arial, sans-serif;
@@ -275,8 +275,8 @@ function IncomeStatementWithDate() {
         </head>
         <body>
           <div class="header">
-            <img src="/logo.jpeg" alt="Company Logo" class="company-logo" />
-            <div class="company-name">HOMELIFE TOP STAR REALTY INC., BROKERAGE</div>
+            <img src="/logo3.jpg" alt="Company Logo" class="company-logo" />
+            <div class="company-name">ABC Realty Inc., Brokerage</div>
             <div class="report-title">Income Statement</div>
             <div class="period-info">Period: ${from} to ${to}</div>
           </div>
@@ -410,7 +410,7 @@ function IncomeStatementWithDate() {
           <img src={logo1} alt="Company Logo" className="print-logo" />
           <div className="text-center mb-2">
             <div className="text-2xl font-bold">
-            Homelife Top Star Realty Inc., Brokerage
+            ABC Realty Inc., Brokerage
             </div>
             <div className="text-lg font-semibold mt-1">Income Statement</div>
             <div className="text-sm text-gray-500 mt-1">
@@ -632,7 +632,7 @@ function BalanceStatementWithDate() {
       <!DOCTYPE html>
       <html>
         <head>
-          <title>Balance Sheet - Homelife Top Star Realty Inc., Brokerage</title>
+          <title>Balance Sheet - ABC Realty Inc., Brokerage</title>
           <style>
             body {
               font-family: Arial, sans-serif;
@@ -729,8 +729,8 @@ function BalanceStatementWithDate() {
         </head>
         <body>
           <div class="header">
-            <img src="/logo.jpeg" alt="Company Logo" class="company-logo" />
-            <div class="company-name">HOMELIFE TOP STAR REALTY INC., BROKERAGE</div>
+            <img src="/logo3.jpg" alt="Company Logo" class="company-logo" />
+            <div class="company-name">ABC Realty Inc., Brokerage</div>
             <div class="report-title">Balance Sheet</div>
             <div class="period-info">Period: ${from} to ${to}</div>
           </div>
@@ -822,7 +822,7 @@ function BalanceStatementWithDate() {
                     </tr>
                     <tr>
                       <td style="padding-left: 40px;">12600</td>
-                      <td style="padding-left: 8px;">LOAN - HOMELIFE TOP STAR</td>
+                      <td style="padding-left: 8px;">LOAN - ABC Realty Inc., Brokerage</td>
                       <td class="amount-column">${getAccountBalance(
                         "12600"
                       )}</td>
@@ -1277,7 +1277,7 @@ function BalanceStatementWithDate() {
           <img src={logo1} alt="Company Logo" className="print-logo" />
           <div className="text-center mb-2">
             <div className="text-2xl font-bold">
-            Homelife Top Star Realty Inc., Brokerage
+            ABC Realty Inc., Brokerage
             </div>
             <div className="text-lg font-semibold mt-1">Balance Sheet</div>
             <div className="text-sm text-gray-500 mt-1">
@@ -1350,7 +1350,7 @@ function BalanceStatementWithDate() {
               </tr>
               <tr>
                 <td>12600</td>
-                <td>LOAN - HOMELIFE TOP STAR</td>
+                <td>LOAN - ABC Realty Inc., Brokerage</td>
                 <td className="text-right">{getAccountBalance("12600")}</td>
               </tr>
 

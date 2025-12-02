@@ -251,7 +251,7 @@ const ReconcileRealEstateTrust = () => {
       <!DOCTYPE html>
       <html>
         <head>
-          <title>Bestway Real Estate Ltd., Brokerage Real Estate Trust Account Reconciliation</title>
+          <title>ABC Realty Inc., Brokerage Real Estate Trust Account Reconciliation</title>
           <style>
             body { font-family: Arial, sans-serif; margin: 20px; line-height: 1.4; font-size: 11px; }
             .header { text-align: center; margin-bottom: 40px; }
@@ -284,8 +284,8 @@ const ReconcileRealEstateTrust = () => {
         </head>
         <body>
           <div class="header">
-            <img src="/logo.jpeg" alt="Homelife Top Star Realty Inc. Logo" class="logo">
-            <div class="company-name">Homelife Top Star Realty Inc., Brokerage</div>
+            <img src="/logo3.jpg" alt="ABC Realty Inc. Logo" class="logo">
+            <div class="company-name">ABC Realty Inc., Brokerage</div>
             <div class="report-title">Real Estate Trust XXXX6067 GL#10002 Account Reconciliation</div>
             <div class="date-info">As of ${(() => {
               // Parse the date string to avoid timezone issues

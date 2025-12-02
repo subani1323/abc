@@ -132,7 +132,7 @@ const JournalEntryPrintModal = ({ isOpen, onClose }) => {
        <!DOCTYPE html>
        <html>
          <head>
-           <title>Journal Entries Report - Homelife Top Star Realty  Inc., Brokerage </title>
+           <title>Journal Entries Report - ABC Realty Inc., Brokerage </title>
            <style>
              body {
                font-family: Arial, sans-serif;
@@ -254,8 +254,8 @@ const JournalEntryPrintModal = ({ isOpen, onClose }) => {
          <body>
            <div class="header">
              <div class="company-info">
-               <img src="/logo.jpeg" alt="Homelife Top Star Realty Inc. Logo" class="company-logo" onerror="this.style.display='none'">
-               <div class="company-name">Homelife Top Star Realty Inc., Brokerage</div>
+               <img src="/logo3.jpg" alt="ABC Realty Inc. Logo" class="company-logo" onerror="this.style.display='none'">
+               <div class="company-name">ABC Realty Inc., Brokerage</div>
              </div>
              <div class="report-title">Journal Entries Report</div>
            </div>

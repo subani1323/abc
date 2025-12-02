@@ -236,7 +236,7 @@ const ChartOfAccounts = () => {
               <div>
                 <div className="text-center mb-6">
                   <h2 className="text-xl font-bold">
-                  Homelife Top Star Realty Inc., Brokerage
+                  ABC Realty Inc., Brokerage
                   </h2>
                   <p>Detail Format Trial Balance</p>
                   <p>

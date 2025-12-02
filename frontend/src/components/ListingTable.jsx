@@ -119,6 +119,28 @@ const ListingTable = ({ showAdminActions = false }) => {
     setSelectedListing(null);
   };
 
+  const formatDate = (dateString) => {
+    if (!dateString) return "-";
+
+    // Handle both Date objects and date strings
+    let date;
+    if (dateString instanceof Date) {
+      date = dateString;
+    } else {
+      // Parse the date string and create a date in local timezone
+      const [year, month, day] = dateString.split("-");
+      if (year && month && day) {
+        // Create date in local timezone to avoid UTC conversion issues
+        date = new Date(parseInt(year), parseInt(month) - 1, parseInt(day));
+      } else {
+        // Fallback to original method for other date formats
+        date = new Date(dateString);
+      }
+    }
+
+    return date.toLocaleDateString("en-US"); // MM/DD/YYYY format
+  };
+
   if (loading) {
     return (
       <div className="flex justify-center items-center h-[100vh]">
@@ -195,6 +217,9 @@ const ListingTable = ({ showAdminActions = false }) => {
                 Price
               </th>
               <th className="px-3 py-3 text-left text-base font-semibold text-white w-[10%]">
+                Expiry Date
+              </th>
+              <th className="px-3 py-3 text-left text-base font-semibold text-white w-[10%]">
                 Type
               </th>
               <th className="px-3 py-3 text-left text-base font-semibold text-white w-[10%]">
@@ -245,6 +270,9 @@ const ListingTable = ({ showAdminActions = false }) => {
                 </td>
                 <td className="px-3 py-3 text-base text-gray-900 whitespace-nowrap">
                   ${listing.prices.listed.toLocaleString()}
+                </td>
+                <td className="px-3 py-3 text-base text-gray-900 whitespace-nowrap">
+                  {formatDate(listing.dates?.expiry)}
                 </td>
                 <td className="px-3 py-3 text-base text-gray-900 whitespace-nowrap">
                   {listing.propertyType}

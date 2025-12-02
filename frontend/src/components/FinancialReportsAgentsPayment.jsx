@@ -134,7 +134,7 @@ const FinancialReportsAgentPayment = () => {
           tradeAddress: trade?.keyInfo
             ? `${trade.keyInfo.streetNumber || ""} ${
                 trade.keyInfo.streetName || ""
-              }`.trim()
+              }${trade.keyInfo.unit ? ` ${trade.keyInfo.unit}` : ""}`.trim()
             : "",
         };
       });
@@ -290,7 +290,7 @@ const FinancialReportsAgentPayment = () => {
       </head>
       <body>
         <div class="header">
-          <div class="company-name">Homelife Top Star Realty  Inc., Brokerage</div>
+          <div class="company-name">ABC Realty  Inc., Brokerage</div>
           <div class="report-title">Agent Payment Report</div>
           <div class="report-subtitle">Complete Agent Commission Information - All Trades</div>
           <div class="report-info">
@@ -304,7 +304,7 @@ const FinancialReportsAgentPayment = () => {
           <thead>
             <tr>
               <th>Agent #</th>
-              <th>Agent Name</th>
+              <th>Address</th>
               <th>EFT #</th>
               <th>Trade #</th>
               <th>Date Issued</th>
@@ -322,7 +322,7 @@ const FinancialReportsAgentPayment = () => {
                       (item, index) => `
                 <tr>
                   <td>${item.agentId || "N/A"}</td>
-                  <td>${item.agentName || "N/A"}</td>
+                  <td>${item.tradeAddress || "N/A"}</td>
                   <td>${item.eftNumber ? `EFT-${item.eftNumber}` : "N/A"}</td>
                   <td>${item.tradeNumber || "N/A"}</td>
                   <td>${formatDate(item.date)}</td>

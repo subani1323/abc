@@ -530,14 +530,26 @@ router.get("/trade/:tradeId/with-efts", async (req, res) => {
 });
 
 // Check if EFT already exists for a trade and type
+// For AgentCommissionTransfer type, optionally check by agentId as well
 router.get("/check-existing/:tradeId/:type", async (req, res) => {
   try {
     const { tradeId, type } = req.params;
+    const { agentId } = req.query;
 
-    const existingEFTs = await CommissionTrustEFT.find({
+    // Build query - for AgentCommissionTransfer, also check agentId if provided
+    const query = {
       tradeId: tradeId,
       type: type,
-    });
+    };
+
+    // If type is AgentCommissionTransfer and agentId is provided, check for that specific agent
+    // Make sure to match exact agentId and exclude records with null/undefined agentId
+    if (type === "AgentCommissionTransfer" && agentId) {
+      // Explicitly ensure agentId exists and matches exactly (exclimage.pngudes null/undefined)
+      query.agentId = { $exists: true, $eq: agentId };
+    }
+
+    const existingEFTs = await CommissionTrustEFT.find(query);
 
     const count = existingEFTs.length;
 
@@ -550,6 +562,7 @@ router.get("/check-existing/:tradeId/:type", async (req, res) => {
         date: existingEFTs[0].date,
         amount: existingEFTs[0].amount,
         recipient: existingEFTs[0].recipient,
+        agentId: existingEFTs[0].agentId,
       });
     } else {
       res.json({

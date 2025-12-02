@@ -4,6 +4,7 @@ import { FaPrint } from "react-icons/fa";
 import Navbar from "./Navbar";
 import FinanceSidebar from "./FinanceSidebar";
 import axiosInstance from "../config/axios";
+import { getPartyNamesByDealType } from "../utils/eftUtils";
 
 const TrustJournal = () => {
   const navigate = useNavigate();
@@ -72,6 +73,26 @@ const TrustJournal = () => {
           let openingBalance = 0;
           let runningBalance = 0;
 
+          // Get trust records early for mapping
+          const trustRecords = trade.trustRecords || trade.trust_records || [];
+
+          // Helper function to convert paymentType to transaction type
+          // Returns the full payment type (EFT, Cheque, etc.) from trust records
+          // or "C" for Credit if no payment type is available
+          const getTypeFromPaymentType = (paymentType) => {
+            if (!paymentType) return "C";
+            // Return full payment type (EFT, Cheque, etc.)
+            return paymentType.toUpperCase();
+          };
+
+          // Create a map of eftNumber to trust record for quick lookup
+          const trustRecordMap = {};
+          trustRecords.forEach((record) => {
+            if (record.eftNumber) {
+              trustRecordMap[record.eftNumber] = record;
+            }
+          });
+
           // Fetch Real Estate Trust EFTs for this trade
           let realEstateTrustPayments = [];
           try {
@@ -128,8 +149,6 @@ const TrustJournal = () => {
 
           if (keyInfo.classification === "Listing Side" || true) {
             // Try for all trades for debugging
-            const trustRecords =
-              trade.trustRecords || trade.trust_records || [];
             console.log(
               `Trade ${tradeNumber} - Trust records found:`,
               trustRecords
@@ -179,13 +198,54 @@ const TrustJournal = () => {
 
           // Add opening balance entry if there's a deposit
           if (openingBalance > 0) {
+            // Find the trust record that has the opening balance
+            const openingTrustRecord = trustRecords.find((record) => {
+              const amount =
+                record.amount ||
+                record.depositAmount ||
+                record.deposit_amount ||
+                record.value ||
+                record.total;
+              return amount && parseFloat(amount) > 0;
+            });
+
+            // Format deposit date if available
+            let formattedDepDate = "";
+            if (openingTrustRecord?.depositDate) {
+              try {
+                const dateStr = openingTrustRecord.depositDate;
+                // Handle date strings in YYYY-MM-DD format
+                if (
+                  typeof dateStr === "string" &&
+                  dateStr.match(/^\d{4}-\d{2}-\d{2}$/)
+                ) {
+                  formattedDepDate = dateStr;
+                } else {
+                  formattedDepDate =
+                    formatDate(dateStr).toLocaleDateString("en-CA");
+                }
+              } catch (e) {
+                // If it's already in YYYY-MM-DD format, use it directly
+                if (
+                  typeof openingTrustRecord.depositDate === "string" &&
+                  openingTrustRecord.depositDate.match(/^\d{4}-\d{2}-\d{2}$/)
+                ) {
+                  formattedDepDate = openingTrustRecord.depositDate;
+                } else {
+                  formattedDepDate = openingTrustRecord.depositDate;
+                }
+              }
+            }
+
             reportData.push({
               tradeNumber: tradeNumber,
               address: address,
               description: address, // Show address in description column
-              type: "",
-              reference: "",
-              depDate: "",
+              type: openingTrustRecord?.paymentType
+                ? getTypeFromPaymentType(openingTrustRecord.paymentType)
+                : "",
+              reference: openingTrustRecord?.reference || "",
+              depDate: formattedDepDate,
               amount: "Opening", // Show "Opening" in amount column
               balance: openingBalance, // Show actual balance amount
               isOpening: true,
@@ -193,13 +253,42 @@ const TrustJournal = () => {
             runningBalance = openingBalance; // Set running balance to opening balance
           } else {
             // Add trade header even without opening balance to show address
+            // Try to find any trust record with deposit date even if no amount
+            const anyTrustRecord = trustRecords.find(
+              (record) => record.depositDate
+            );
+            let formattedDepDate = "";
+            if (anyTrustRecord?.depositDate) {
+              try {
+                const dateStr = anyTrustRecord.depositDate;
+                // Handle date strings in YYYY-MM-DD format
+                if (
+                  typeof dateStr === "string" &&
+                  dateStr.match(/^\d{4}-\d{2}-\d{2}$/)
+                ) {
+                  formattedDepDate = dateStr;
+                } else {
+                  formattedDepDate =
+                    formatDate(dateStr).toLocaleDateString("en-CA");
+                }
+              } catch (e) {
+                if (
+                  typeof anyTrustRecord.depositDate === "string" &&
+                  anyTrustRecord.depositDate.match(/^\d{4}-\d{2}-\d{2}$/)
+                ) {
+                  formattedDepDate = anyTrustRecord.depositDate;
+                } else {
+                  formattedDepDate = anyTrustRecord.depositDate;
+                }
+              }
+            }
             reportData.push({
               tradeNumber: tradeNumber,
               address: address,
               description: address, // Show address in description column
               type: "",
               reference: "",
-              depDate: "",
+              depDate: formattedDepDate,
               amount: "Opening", // Show "Opening" in amount column
               balance: 0, // Show 0 balance
               isOpening: true,
@@ -222,35 +311,47 @@ const TrustJournal = () => {
                 `Trade ${tradeNumber} - Payment type: ${payment.type}, Amount: ${amount}`
               );
 
-              // Determine transaction type based on payment type
+              // Try to find matching trust record by eftNumber
+              const matchingTrustRecord =
+                payment.eftNumber && trustRecordMap[payment.eftNumber]
+                  ? trustRecordMap[payment.eftNumber]
+                  : null;
+
+              // Determine transaction type - prefer trust record paymentType, then EFT type
               let transactionType = "C"; // Default to Credit
 
-              // Check payment type to determine if it's debit or credit
-              // Based on user feedback: amounts credited in trial balance should show as "C"
-              if (
-                payment.type === "CommissionTransfer" ||
-                payment.type === "BalanceOfDeposit"
-              ) {
-                // These are credited in trial balance, so show as "C"
-                transactionType = "C";
-                console.log(
-                  `Trade ${tradeNumber} - CommissionTransfer/BalanceOfDeposit -> Credit`
+              if (matchingTrustRecord?.paymentType) {
+                // Use paymentType from trust record
+                transactionType = getTypeFromPaymentType(
+                  matchingTrustRecord.paymentType
                 );
-              } else if (
-                payment.type === "RefundOfDeposit" ||
-                payment.type === "TrustDeposit"
-              ) {
-                // These are credited in trial balance, so show as "C"
-                transactionType = "C";
                 console.log(
-                  `Trade ${tradeNumber} - RefundOfDeposit/TrustDeposit -> Credit`
+                  `Trade ${tradeNumber} - Using trust record paymentType: ${matchingTrustRecord.paymentType} -> ${transactionType}`
                 );
               } else {
-                // Fallback: use amount sign
-                transactionType = amount > 0 ? "C" : "D";
-                console.log(
-                  `Trade ${tradeNumber} - Fallback: amount ${amount} > 0 ? C : D = ${transactionType}`
-                );
+                // Fallback to EFT payment type logic
+                if (
+                  payment.type === "CommissionTransfer" ||
+                  payment.type === "BalanceOfDeposit"
+                ) {
+                  transactionType = "C";
+                  console.log(
+                    `Trade ${tradeNumber} - CommissionTransfer/BalanceOfDeposit -> Credit`
+                  );
+                } else if (
+                  payment.type === "RefundOfDeposit" ||
+                  payment.type === "TrustDeposit"
+                ) {
+                  transactionType = "C";
+                  console.log(
+                    `Trade ${tradeNumber} - RefundOfDeposit/TrustDeposit -> Credit`
+                  );
+                } else {
+                  transactionType = amount > 0 ? "C" : "D";
+                  console.log(
+                    `Trade ${tradeNumber} - Fallback: amount ${amount} > 0 ? C : D = ${transactionType}`
+                  );
+                }
               }
 
               console.log(
@@ -278,19 +379,71 @@ const TrustJournal = () => {
                 .replace(/ - Commission Trust$/i, "")
                 .replace(/, Commission Trust$/i, "");
 
+              // If recipient name is still empty or "N/A", especially for BalanceOfDeposit transactions,
+              // try to get the seller names from the trade
+              if (
+                (!recipientName ||
+                  recipientName === "N/A" ||
+                  recipientName.trim() === "") &&
+                payment.type === "BalanceOfDeposit"
+              ) {
+                const partyNames = getPartyNamesByDealType(trade);
+                recipientName = partyNames.firstParty || "N/A";
+                console.log(
+                  `Trade ${tradeNumber} - BalanceOfDeposit: Extracted seller name from trade: "${recipientName}"`
+                );
+              }
+
+              // If still empty, try to extract from description if it contains "Paid to:"
+              if (
+                (!recipientName ||
+                  recipientName === "N/A" ||
+                  recipientName.trim() === "") &&
+                payment.description
+              ) {
+                const paidToMatch =
+                  payment.description.match(/Paid to:\s*([^,]+)/i);
+                if (paidToMatch) {
+                  recipientName = paidToMatch[1].trim();
+                  console.log(
+                    `Trade ${tradeNumber} - Extracted name from description: "${recipientName}"`
+                  );
+                }
+              }
+
               console.log(
                 `Trade ${tradeNumber} - Payment recipient: "${payment.recipient}", cleaned: "${recipientName}"`
               );
+
+              // Use trust record fields if available, otherwise fallback to EFT fields
+              let formattedDepDate = "";
+              if (matchingTrustRecord?.depositDate) {
+                try {
+                  formattedDepDate = formatDate(
+                    matchingTrustRecord.depositDate
+                  ).toLocaleDateString("en-CA");
+                } catch (e) {
+                  formattedDepDate = matchingTrustRecord.depositDate;
+                }
+              } else if (payment.chequeDate) {
+                formattedDepDate = formatDate(
+                  payment.chequeDate
+                ).toLocaleDateString("en-CA");
+              }
+
+              const reference = matchingTrustRecord?.reference
+                ? matchingTrustRecord.reference
+                : payment.eftNumber
+                ? payment.eftNumber.toString()
+                : "";
 
               reportData.push({
                 tradeNumber: tradeNumber,
                 address: address,
                 description: recipientName,
                 type: transactionType,
-                reference: payment.eftNumber || "",
-                depDate: payment.chequeDate
-                  ? formatDate(payment.chequeDate).toLocaleDateString("en-CA")
-                  : "",
+                reference: reference,
+                depDate: formattedDepDate,
                 amount: displayAmount,
                 balance: runningBalance,
                 isOpening: false,
@@ -475,12 +628,12 @@ const TrustJournal = () => {
                 <div className="p-4 border-b bg-gray-50">
                   <div className="text-center">
                     <img
-                      src="/logo.jpeg"
-                      alt="Homelife Top Star Realty Inc. Logo"
+                      src="/logo3.jpg"
+                      alt="ABC Realty Inc. Logo"
                       className="mx-auto mb-2 h-12 w-auto"
                     />
                     <h3 className="text-lg font-bold text-gray-800">
-                      Homelife Top Star Realty Inc., Brokerage
+                      ABC Realty Inc., Brokerage
                     </h3>
                     <h4 className="text-md font-semibold text-gray-700">
                       TRUST JOURNAL (G/L #10002) - BY TRADE

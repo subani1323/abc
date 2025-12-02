@@ -82,7 +82,7 @@ export const scannedAccounts = [
   },
   {
     acct: "12600",
-    description: "Loan - Homelife Top Star",
+    description: "Loan - ABC Realty Inc.",
     type: "A",
     line: "ACCOUNTS RECEIVABLE",
   },

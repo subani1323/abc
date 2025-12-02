@@ -3,7 +3,7 @@ import Navbar from "./Navbar";
 import FinanceSidebar from "./FinanceSidebar";
 import { toast } from "react-toastify";
 import { FaPrint } from "react-icons/fa";
-import logo1 from "../Assets/logo.jpeg";
+import logo1 from "../Assets/logo3.jpg";
 import axiosInstance from "../config/axios";
 
 const RealEstateTrustLedger = () => {
@@ -143,13 +143,13 @@ const RealEstateTrustLedger = () => {
               <div className="flex items-start justify-between mb-6">
                 <div className="flex items-center">
                   <img
-                    src="/logo.jpeg"
-                    alt="Homelife Top Star Realty Inc. Logo"
+                    src="/logo3.jpg"
+                    alt="ABC Realty Inc. Logo"
                     className="w-12 h-12 mr-3"
                   />
                   <div>
                     <h2 className="text-lg font-bold text-gray-800">
-                      Homelife Top Star Realty Inc., Brokerage
+                      ABC Realty Inc., Brokerage
                     </h2>
                     <p className="text-sm text-gray-600">
                       Real Estate Trust Ledger Report

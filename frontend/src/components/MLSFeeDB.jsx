@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import Navbar from "./Navbar";
-import companyLogo from "../Assets/logo.jpeg";
+import companyLogo from "../Assets/logo3.jpg";
 import axiosInstance from "../config/axios";
 
 const MLSFeeDB = () => {

@@ -2,11 +2,15 @@ import { toast } from "react-toastify";
 import axiosInstance from "../config/axios";
 
 // Check if Commission Trust EFT already exists for a trade and type
-export const checkCommissionTrustEFT = async (tradeId, type) => {
+// For AgentCommissionTransfer type, optionally check by agentId as well
+export const checkCommissionTrustEFT = async (tradeId, type, agentId = null) => {
   try {
-    const response = await axiosInstance.get(
-      `/commission-trust-eft/check-existing/${tradeId}/${type}`
-    );
+    let url = `/commission-trust-eft/check-existing/${tradeId}/${type}`;
+    // Add agentId as query parameter if provided (for AgentCommissionTransfer)
+    if (agentId) {
+      url += `?agentId=${agentId}`;
+    }
+    const response = await axiosInstance.get(url);
     return response.data;
   } catch (error) {
     toast.error("Error checking Commission Trust EFT");
@@ -36,6 +40,7 @@ export const getEFTTypeDisplayName = (type) => {
     OurBrokerageCommission: "Our Brokerage Commission",
     CommissionTransfer: "Commission Transfer",
     BalanceOfDeposit: "Balance of Deposit",
+    BalanceCommissionPayment: "Balance Commission Payment",
   };
   return typeMap[type] || type;
 };
@@ -67,17 +72,30 @@ export const formatDate = (dateString) => {
     date = dateString;
   } else {
     // Parse the date string and create a date in local timezone
-    const [year, month, day] = dateString.split("-");
-    if (year && month && day) {
-      // Create date in local timezone to avoid UTC conversion issues
-      date = new Date(parseInt(year), parseInt(month) - 1, parseInt(day));
+    // Handle ISO format (YYYY-MM-DD or YYYY-MM-DDTHH:mm:ss)
+    if (dateString.includes("T")) {
+      const datePart = dateString.split("T")[0];
+      const [year, month, day] = datePart.split("-");
+      if (year && month && day) {
+        // Create date in local timezone to avoid UTC conversion issues
+        date = new Date(parseInt(year), parseInt(month) - 1, parseInt(day));
+      } else {
+        date = new Date(dateString);
+      }
     } else {
-      // Fallback to original method for other date formats
-      date = new Date(dateString);
+      const [year, month, day] = dateString.split("-");
+      if (year && month && day && year.length === 4) {
+        // Create date in local timezone to avoid UTC conversion issues
+        date = new Date(parseInt(year), parseInt(month) - 1, parseInt(day));
+      } else {
+        // Fallback to original method for other date formats
+        date = new Date(dateString);
+      }
     }
   }
 
-  return date.toLocaleDateString("en-CA");
+  // Return MM/DD/YYYY format to match trade sheet display
+  return date.toLocaleDateString("en-US");
 };
 
 // Check if General Account EFT invoice number already exists
@@ -103,6 +121,41 @@ export const formatCurrency = (amount) => {
 };
 
 /**
+ * Helper function to get a person's name, using company name if individual names are missing
+ * @param {Object} person - The person object
+ * @returns {String} The person's name (firstName lastName) or company name if names are missing
+ */
+const getPersonName = (person) => {
+  const firstName = person.firstName?.trim() || "";
+  const lastName = person.lastName?.trim() || "";
+  const companyName = person.companyName?.trim() || person.company?.trim() || "";
+  
+  // Check if firstName and lastName are valid (not empty, not "-", not "N/A")
+  const hasValidNames = 
+    firstName && 
+    firstName !== "-" && 
+    firstName !== "N/A" &&
+    lastName && 
+    lastName !== "-" && 
+    lastName !== "N/A";
+  
+  if (hasValidNames) {
+    return `${firstName} ${lastName}`;
+  } else if (companyName && companyName !== "-" && companyName !== "N/A") {
+    // Use company name if individual names are missing
+    return companyName;
+  } else if (firstName && firstName !== "-" && firstName !== "N/A") {
+    // Fallback to just firstName if available
+    return firstName;
+  } else if (lastName && lastName !== "-" && lastName !== "N/A") {
+    // Fallback to just lastName if available
+    return lastName;
+  }
+  
+  return null; // Return null if no valid name found
+};
+
+/**
  * Dynamically extracts party names from trade based on deal type
  * @param {Object} trade - The trade object
  * @returns {Object} Object containing firstParty and secondParty names
@@ -118,11 +171,13 @@ export const getPartyNamesByDealType = (trade) => {
     // For Lease deals: Landlord and Tenant
     const landlords = trade.people
       .filter((p) => p.type === "Landlord")
-      .map((p) => `${p.firstName} ${p.lastName}`)
+      .map((p) => getPersonName(p))
+      .filter((name) => name !== null)
       .join(", ");
     const tenants = trade.people
       .filter((p) => p.type === "Tenant")
-      .map((p) => `${p.firstName} ${p.lastName}`)
+      .map((p) => getPersonName(p))
+      .filter((name) => name !== null)
       .join(", ");
 
     return {
@@ -135,11 +190,13 @@ export const getPartyNamesByDealType = (trade) => {
     // For Sale deals: Seller and Buyer (default)
     const sellers = trade.people
       .filter((p) => p.type === "Seller")
-      .map((p) => `${p.firstName} ${p.lastName}`)
+      .map((p) => getPersonName(p))
+      .filter((name) => name !== null)
       .join(", ");
     const buyers = trade.people
       .filter((p) => p.type === "Buyer")
-      .map((p) => `${p.firstName} ${p.lastName}`)
+      .map((p) => getPersonName(p))
+      .filter((name) => name !== null)
       .join(", ");
 
     return {

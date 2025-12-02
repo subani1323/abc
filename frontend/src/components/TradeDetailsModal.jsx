@@ -4,6 +4,7 @@ import TradeEditModal from "./TradeEditModal";
 import { generatePDFFromElement, blobToBase64 } from "../utils/pdfGenerator";
 import {
   formatCurrency,
+  formatDate,
   getEFTTypeDisplayName,
   getPaymentPlanDisplayName,
 } from "../utils/eftUtils";
@@ -138,6 +139,8 @@ const TradeDetailsModal = ({ trade, onClose, onUpdate }) => {
       let commissionTrustEFTs = [];
 
       let ledgerEntries = [];
+      let agentYTDEfts = []; // All agent commission EFTs for YTD calculation
+      let agentInfoForYTD = null; // Agent info for fee calculation
 
       if (trade && trade._id) {
         try {
@@ -151,6 +154,77 @@ const TradeDetailsModal = ({ trade, onClose, onUpdate }) => {
           realEstateTrustEFTs = realEstateRes.data || [];
 
           commissionTrustEFTs = commissionRes.data || [];
+
+          // Fetch all commission trust EFTs for YTD calculation (not just for this trade)
+          const agentId = trade.agentCommissionList?.[0]?.agentId;
+          const agentName = trade.agentCommissionList?.[0]?.agentName;
+
+          if (agentId || agentName) {
+            try {
+              // Fetch with populated trade data, agent info, and all trades
+              const [allEFTsRes, agentsRes, tradesRes] = await Promise.all([
+                axiosInstance.get("/commission-trust-eft"),
+                axiosInstance.get("/agents"),
+                axiosInstance.get("/trades"),
+              ]);
+
+              const allCommissionEFTs = allEFTsRes.data || [];
+              const agents = agentsRes.data || [];
+              const allTrades = tradesRes.data || [];
+
+              // Find agent info for fee calculation
+              agentInfoForYTD = agents.find(
+                (a) => a.employeeNo?.toString() === agentId || a._id === agentId
+              );
+
+              // Get current trade number
+              const currentTradeNumber = parseInt(
+                trade.tradeNumber || trade.keyInfo?.tradeNumber || 0
+              );
+              const currentYear = new Date().getFullYear();
+
+              // Filter: include all finalized trades for this agent with trade number <= current trade number
+              agentYTDEfts = allCommissionEFTs
+                .filter((eft) => {
+                  if (eft.type !== "AgentCommissionTransfer") return false;
+                  const matchesAgent =
+                    eft.agentId === agentId || eft.agentName === agentName;
+                  if (!matchesAgent) return false;
+
+                  // Find the trade for this EFT
+                  const eftTradeId = eft.tradeId?._id || eft.tradeId;
+                  const eftTrade = allTrades.find((t) => t._id === eftTradeId);
+
+                  if (!eftTrade || !eftTrade.isFinalized) return false;
+
+                  // Get trade number and check if it's <= current trade number
+                  const eftTradeNumber = parseInt(
+                    eftTrade.tradeNumber || eftTrade.keyInfo?.tradeNumber || 0
+                  );
+
+                  // Check if finalized in current year
+                  const eftFinalizedDate = eftTrade.keyInfo?.finalizedDate
+                    ? new Date(eftTrade.keyInfo.finalizedDate)
+                    : null;
+                  const isInCurrentYear =
+                    eftFinalizedDate &&
+                    eftFinalizedDate.getFullYear() === currentYear;
+
+                  return (
+                    isInCurrentYear && eftTradeNumber <= currentTradeNumber
+                  );
+                })
+                .map((eft) => {
+                  // Attach full trade data to each EFT for buyer rebate calculation
+                  const tradeData = allTrades.find(
+                    (t) => t._id === eft.tradeId || t._id === eft.tradeId?._id
+                  );
+                  return { ...eft, tradeData };
+                });
+            } catch (err) {
+              console.error("Error fetching YTD EFTs:", err);
+            }
+          }
 
           // Get ledger entries and filter for this trade
           const allLedgerEntries = ledgerRes.data || [];
@@ -919,13 +993,13 @@ const TradeDetailsModal = ({ trade, onClose, onUpdate }) => {
 
             <div style="font-size: 9px; line-height: 1.2; margin-top: 5px;">
 
-                      Homelife Top Star Realty Inc., Brokerage<br>
+                      ABC Realty Inc., Brokerage<br>
 
-      9889 Markham Road, Suite 201 <br>
+      634 Champlain St Dieppe <br>
 
-      Markham, Ontario L6E OB7<br>
+      NB E1A 1P4<br>
 
-        Phone: 905-209-1400
+        Phone: 123 456 7890
 
             </div>
 
@@ -1926,9 +2000,7 @@ const TradeDetailsModal = ({ trade, onClose, onUpdate }) => {
 
                       <td>${
                         eft.chequeDate || eft.date
-                          ? new Date(
-                              eft.chequeDate || eft.date
-                            ).toLocaleDateString()
+                          ? formatDate(eft.chequeDate || eft.date)
                           : "-"
                       }</td>
 
@@ -1961,12 +2033,24 @@ const TradeDetailsModal = ({ trade, onClose, onUpdate }) => {
             // For Listing Side, include CommissionTransfer from Real Estate Trust Payments as first transaction
             // For Co-Operating Side, include CommissionTransfer with "Commission Received" description as first transaction
             let displayCommissionTrustEFTs = [...commissionTrustEFTs];
+            // Normalize classification for comparison (case-insensitive)
+            const normalizedClassification = (tradeClassification || "")
+              .toUpperCase()
+              .trim();
             if (
-              tradeClassification === "LISTING SIDE" ||
-              tradeClassification === "Listing Side"
+              normalizedClassification === "LISTING SIDE" ||
+              normalizedClassification === "AGENT DOUBLE ENDER"
             ) {
               const commissionTransferEFT = realEstateTrustEFTs.find(
                 (eft) => eft.type === "CommissionTransfer"
+              );
+              console.log(
+                "Commission Transfer EFT found:",
+                commissionTransferEFT,
+                "for classification:",
+                normalizedClassification,
+                "realEstateTrustEFTs:",
+                realEstateTrustEFTs
               );
               if (commissionTransferEFT) {
                 displayCommissionTrustEFTs = [
@@ -2001,16 +2085,44 @@ const TradeDetailsModal = ({ trade, onClose, onUpdate }) => {
               // If trust amount is less than total commission, find and add "Received From" transaction
               if (trustAmount < totalCommission) {
                 // First, try to find the "Received From" transaction from ledger entries (account 10004 with "Received From")
+                // Exclude the CommissionTransfer entry by checking if it matches the CommissionTransfer EFT number
                 let receivedFromLedger = null;
                 if (ledgerEntries && ledgerEntries.length > 0) {
-                  receivedFromLedger = ledgerEntries.find(
+                  // Get the CommissionTransfer EFT number to exclude it
+                  const commissionTransferEFTNumber =
+                    commissionTransferEFT?.eftNumber?.toString() || "";
+
+                  // Find ledger entries that have "Received From:" but exclude the CommissionTransfer one
+                  // The balance payment entry has format: "Trade #: X - Received From: Name" or "Trade #: X - Address - Received From: Name" (no "Commission Trust")
+                  // The CommissionTransfer entry has format: "Trade #: X, Received From: Name - Commission Trust - Address"
+                  // Also check for entries from the "final 2 transactions" section (transaction 13) which uses popupDescription
+                  const candidateEntries = ledgerEntries.filter(
                     (entry) =>
                       entry.accountNumber === "10004" &&
                       entry.debit > 0 &&
                       entry.description &&
                       (entry.description.includes("Received From:") ||
-                        entry.description.includes("Received from:"))
+                        entry.description.includes("Received from:")) &&
+                      // Exclude if it matches the CommissionTransfer EFT number
+                      entry.eftNumber?.toString() !==
+                        commissionTransferEFTNumber &&
+                      // Exclude entries that have "Commission Trust" in description (those are from CommissionTransfer)
+                      !entry.description.includes("Commission Trust") &&
+                      // Exclude entries that have "Commission Trust" anywhere (to be safe)
+                      !entry.description
+                        .toLowerCase()
+                        .includes("commission trust")
                   );
+
+                  // If we have candidates, prefer the one that matches the pattern from final transactions
+                  // (format: "Trade #: X - Received From: Name" or "Trade #: X - Address - Received From: Name")
+                  if (candidateEntries.length > 0) {
+                    // Find the one that matches the final transaction pattern (has " - Received From:" with dash before it)
+                    receivedFromLedger =
+                      candidateEntries.find((entry) =>
+                        entry.description.includes(" - Received From:")
+                      ) || candidateEntries[0];
+                  }
                 }
 
                 if (receivedFromLedger) {
@@ -2187,8 +2299,7 @@ const TradeDetailsModal = ({ trade, onClose, onUpdate }) => {
                 commissionReceivedEFT = commissionTrustEFTs.find(
                   (eft) =>
                     eft.recipient &&
-                    (eft.recipient.includes("HomeLife") ||
-                      eft.recipient.includes("Future Realty") ||
+                    (eft.recipient.includes("ABC") ||
                       eft.recipient.includes("Realty Inc"))
                 );
               }
@@ -2228,9 +2339,7 @@ const TradeDetailsModal = ({ trade, onClose, onUpdate }) => {
 
                         <td>${
                           eft.chequeDate || eft.date
-                            ? new Date(
-                                eft.chequeDate || eft.date
-                              ).toLocaleDateString()
+                            ? formatDate(eft.chequeDate || eft.date)
                             : "-"
                         }</td>
 
@@ -2253,8 +2362,6 @@ const TradeDetailsModal = ({ trade, onClose, onUpdate }) => {
 
         </div>
 
-
-
         <div class="section">
 
           <div class="section-title">Commission Trust Agreement</div>
@@ -2267,7 +2374,7 @@ const TradeDetailsModal = ({ trade, onClose, onUpdate }) => {
 
           <div style="margin-bottom: 15px; font-size: 10px; line-height: 1.4;">
 
-            To the best of my knowledge the above information is correct. Dated at Moncton on ${currentDate}
+            To the best of my knowledge the above information is correct. Dated at Markham on ${currentDate}
 
           </div>
 
@@ -2293,7 +2400,8 @@ const TradeDetailsModal = ({ trade, onClose, onUpdate }) => {
 
             <div style="font-size: 10px;">
 
-              Broker of Record: Homelife Top Star Realty Inc., Brokerage
+              Broker of Record: ABC Realty Inc., Brokerage
+
 
             </div>
 
@@ -2302,6 +2410,147 @@ const TradeDetailsModal = ({ trade, onClose, onUpdate }) => {
           </div>
 
         </div>
+
+        ${(() => {
+          // Calculate YTD Income Details for the agent - only show if trade is finalized
+          if (!trade.isFinalized) return "";
+          if (agentYTDEfts.length > 0 && agentCalculations.length > 0) {
+            const agentId = agentCalculations[0].agentId;
+            const agentName = agentCalculations[0].agentName;
+
+            // Calculate totals from YTD EFTs
+            const totalNetCommission = agentYTDEfts.reduce(
+              (sum, eft) => sum + parseFloat(eft.amount || 0),
+              0
+            );
+
+            // Calculate fees and buyer rebate from all trades associated with YTD EFTs
+            let totalFees = 0;
+            let totalBuyerRebate = 0;
+            let totalHST = 0;
+
+            // Sum fees, buyer rebates, and HST from each trade's agent commission list
+            agentYTDEfts.forEach((eft) => {
+              const eftTrade = eft.tradeData || eft.tradeId; // Use attached tradeData or fallback to tradeId
+              const netCommission = parseFloat(eft.amount || 0);
+
+              // Calculate HST using the same formula as Agent Summary: (netCommission / 115) * 15
+              const hst = (netCommission / 115) * 15;
+              totalHST += hst;
+
+              if (eftTrade && eftTrade.agentCommissionList) {
+                // Find agent commission data - try multiple matching strategies
+                let tradeAgent = eftTrade.agentCommissionList.find(
+                  (ac) => ac.agentId === agentId || ac.agentName === agentName
+                );
+
+                if (!tradeAgent && agentInfoForYTD?.employeeNo) {
+                  tradeAgent = eftTrade.agentCommissionList.find(
+                    (ac) => ac.agentId === agentInfoForYTD.employeeNo.toString()
+                  );
+                }
+
+                if (!tradeAgent && eftTrade.agentCommissionList.length === 1) {
+                  tradeAgent = eftTrade.agentCommissionList[0];
+                }
+
+                if (tradeAgent) {
+                  // Use totalFees if available, otherwise calculate fees based on agent fee plan
+                  let feesDeducted = parseFloat(
+                    tradeAgent.totalFees || tradeAgent.feesDeducted || 0
+                  );
+
+                  // If fees not found, calculate based on agent fee plan
+                  if (!feesDeducted && agentInfoForYTD?.feeInfo) {
+                    const feePlan = agentInfoForYTD.feeInfo;
+                    let baseFee = 0;
+
+                    switch (feePlan) {
+                      case "plan250":
+                        baseFee = 250;
+                        break;
+                      case "plan500":
+                        baseFee = 500;
+                        break;
+                      case "plan9010":
+                        baseFee = netCommission * 0.1;
+                        break;
+                      case "plan955":
+                        baseFee = netCommission * 0.05;
+                        break;
+                      case "plan8515":
+                        baseFee = netCommission * 0.13;
+                        break;
+                      case "plan5050":
+                        baseFee = netCommission * 0.5;
+                        break;
+                      case "plan8020":
+                        baseFee = netCommission * 0.2;
+                        break;
+                      case "plan150":
+                        baseFee = 150;
+                        break;
+                      default:
+                        baseFee = 0;
+                    }
+
+                    const taxOnFees = baseFee * 0.13;
+                    feesDeducted = baseFee + taxOnFees;
+                  }
+
+                  totalFees += feesDeducted;
+
+                  // Get buyer rebate if included
+                  if (
+                    tradeAgent.buyerRebateIncluded === "yes" &&
+                    tradeAgent.buyerRebateAmount
+                  ) {
+                    totalBuyerRebate += parseFloat(
+                      tradeAgent.buyerRebateAmount || 0
+                    );
+                  }
+                }
+              }
+            });
+
+            const netCommissionWithoutHST = totalNetCommission - totalHST;
+            const grossEarnings = totalNetCommission + totalFees;
+            const totalIncludingHST = totalNetCommission;
+
+            return `
+              <div class="section">
+                <div class="section-title">YTD Income Details</div>
+                <div style="margin-top: 15px; font-size: 11px; line-height: 1.6;">
+                  <div style="display: flex; justify-content: space-between; margin-bottom: 8px; padding: 5px 0;">
+                    <span style="font-weight: bold;">GROSS Earnings:</span>
+                    <span>${formatCurrency(grossEarnings)}</span>
+                  </div>
+                  <div style="display: flex; justify-content: space-between; margin-bottom: 8px; padding: 5px 0;">
+                    <span style="font-weight: bold;">TOTAL OFFICE SHARE:</span>
+                    <span>${formatCurrency(totalFees)}</span>
+                  </div>
+                  <div style="display: flex; justify-content: space-between; margin-bottom: 8px; padding: 5px 0;">
+                    <span style="font-weight: bold;">NET Commission:</span>
+                    <span>${formatCurrency(netCommissionWithoutHST)}</span>
+                  </div>
+                  <div style="display: flex; justify-content: space-between; margin-bottom: 8px; padding: 5px 0;">
+                    <span style="font-weight: bold;">HST PAID:</span>
+                    <span>${formatCurrency(totalHST)}</span>
+                  </div>
+                  <div style="display: flex; justify-content: space-between; margin-bottom: 8px; padding: 5px 0;">
+                    <span style="font-weight: bold;">TOTAL INCLUDING HST:</span>
+                    <span>${formatCurrency(totalIncludingHST)}</span>
+                  </div>
+                  <div style="display: flex; justify-content: space-between; margin-bottom: 8px; padding: 5px 0;">
+                    <span style="font-weight: bold;">BUYER REBATE:</span>
+                    <span>${formatCurrency(-totalBuyerRebate)}</span>
+                  </div>
+                </div>
+              </div>
+            `;
+          }
+          return "";
+        })()}
       </body>
 
       </html>
@@ -2482,8 +2731,83 @@ const TradeDetailsModal = ({ trade, onClose, onUpdate }) => {
       let realEstateTrustEFTs = [];
       let commissionTrustEFTs = [];
       let ledgerEntries = [];
+      let agentYTDEfts = []; // All agent commission EFTs for YTD calculation
+      let agentInfoForYTD = null; // Agent info for fee calculation
+
       if (trade && trade._id) {
         try {
+          // Get agent ID from trade for YTD calculation
+          const agentId = trade.agentCommissionList?.[0]?.agentId;
+          const agentName = trade.agentCommissionList?.[0]?.agentName;
+
+          // Fetch all commission trust EFTs for YTD (not just for this trade)
+          if (agentId || agentName) {
+            try {
+              // Fetch with populated trade data, agent info, and all trades
+              const [allEFTsRes, agentsRes, tradesRes] = await Promise.all([
+                axiosInstance.get("/commission-trust-eft"),
+                axiosInstance.get("/agents"),
+                axiosInstance.get("/trades"),
+              ]);
+
+              const allCommissionEFTs = allEFTsRes.data || [];
+              const agents = agentsRes.data || [];
+              const allTrades = tradesRes.data || [];
+
+              // Find agent info for fee calculation
+              agentInfoForYTD = agents.find(
+                (a) => a.employeeNo?.toString() === agentId || a._id === agentId
+              );
+
+              // Get current trade number
+              const currentTradeNumber = parseInt(
+                trade.tradeNumber || trade.keyInfo?.tradeNumber || 0
+              );
+              const currentYear = new Date().getFullYear();
+
+              // Filter: include all finalized trades for this agent with trade number <= current trade number
+              agentYTDEfts = allCommissionEFTs
+                .filter((eft) => {
+                  if (eft.type !== "AgentCommissionTransfer") return false;
+                  const matchesAgent =
+                    eft.agentId === agentId || eft.agentName === agentName;
+                  if (!matchesAgent) return false;
+
+                  // Find the trade for this EFT
+                  const eftTradeId = eft.tradeId?._id || eft.tradeId;
+                  const eftTrade = allTrades.find((t) => t._id === eftTradeId);
+
+                  if (!eftTrade || !eftTrade.isFinalized) return false;
+
+                  // Get trade number and check if it's <= current trade number
+                  const eftTradeNumber = parseInt(
+                    eftTrade.tradeNumber || eftTrade.keyInfo?.tradeNumber || 0
+                  );
+
+                  // Check if finalized in current year
+                  const eftFinalizedDate = eftTrade.keyInfo?.finalizedDate
+                    ? new Date(eftTrade.keyInfo.finalizedDate)
+                    : null;
+                  const isInCurrentYear =
+                    eftFinalizedDate &&
+                    eftFinalizedDate.getFullYear() === currentYear;
+
+                  return (
+                    isInCurrentYear && eftTradeNumber <= currentTradeNumber
+                  );
+                })
+                .map((eft) => {
+                  // Attach full trade data to each EFT for buyer rebate calculation
+                  const tradeData = allTrades.find(
+                    (t) => t._id === eft.tradeId || t._id === eft.tradeId?._id
+                  );
+                  return { ...eft, tradeData };
+                });
+            } catch (err) {
+              console.error("Error fetching YTD EFTs:", err);
+            }
+          }
+
           const [retResponse, ctResponse, ledgerRes] = await Promise.all([
             axiosInstance.get(`/real-estate-trust-eft/trade/${trade._id}`),
             axiosInstance.get(`/commission-trust-eft/trade/${trade._id}`),
@@ -3258,14 +3582,13 @@ const TradeDetailsModal = ({ trade, onClose, onUpdate }) => {
 
             <div style="font-size: 9px; line-height: 1.2; margin-top: 5px;">
 
-                      Homelife Top Star Realty Inc., Brokerage<br>
+                      ABC Realty Inc., Brokerage<br>
 
-      9889 Markham Road, Suite 201 <br>
+      634 Champlain St Dieppe <br>
 
-      Markham, Ontario L6E OB7<br>
+      NB E1A 1P4<br>
 
-        Phone: 905-209-1400
-
+        Phone: 123 456 7890
             </div>
 
           </div>
@@ -4264,9 +4587,7 @@ const TradeDetailsModal = ({ trade, onClose, onUpdate }) => {
 
                       <td>${
                         eft.chequeDate || eft.date
-                          ? new Date(
-                              eft.chequeDate || eft.date
-                            ).toLocaleDateString()
+                          ? formatDate(eft.chequeDate || eft.date)
                           : "-"
                       }</td>
 
@@ -4299,12 +4620,24 @@ const TradeDetailsModal = ({ trade, onClose, onUpdate }) => {
             // For Listing Side, include CommissionTransfer from Real Estate Trust Payments as first transaction
             // For Co-Operating Side, include CommissionTransfer with "Commission Received" description as first transaction
             let displayCommissionTrustEFTs = [...commissionTrustEFTs];
+            // Normalize classification for comparison (case-insensitive)
+            const normalizedClassification = (tradeClassification || "")
+              .toUpperCase()
+              .trim();
             if (
-              tradeClassification === "LISTING SIDE" ||
-              tradeClassification === "Listing Side"
+              normalizedClassification === "LISTING SIDE" ||
+              normalizedClassification === "AGENT DOUBLE ENDER"
             ) {
               const commissionTransferEFT = realEstateTrustEFTs.find(
                 (eft) => eft.type === "CommissionTransfer"
+              );
+              console.log(
+                "Commission Transfer EFT found:",
+                commissionTransferEFT,
+                "for classification:",
+                normalizedClassification,
+                "realEstateTrustEFTs:",
+                realEstateTrustEFTs
               );
               if (commissionTransferEFT) {
                 displayCommissionTrustEFTs = [
@@ -4339,16 +4672,44 @@ const TradeDetailsModal = ({ trade, onClose, onUpdate }) => {
               // If trust amount is less than total commission, find and add "Received From" transaction
               if (trustAmount < totalCommission) {
                 // First, try to find the "Received From" transaction from ledger entries (account 10004 with "Received From")
+                // Exclude the CommissionTransfer entry by checking if it matches the CommissionTransfer EFT number
                 let receivedFromLedger = null;
                 if (ledgerEntries && ledgerEntries.length > 0) {
-                  receivedFromLedger = ledgerEntries.find(
+                  // Get the CommissionTransfer EFT number to exclude it
+                  const commissionTransferEFTNumber =
+                    commissionTransferEFT?.eftNumber?.toString() || "";
+
+                  // Find ledger entries that have "Received From:" but exclude the CommissionTransfer one
+                  // The balance payment entry has format: "Trade #: X - Received From: Name" or "Trade #: X - Address - Received From: Name" (no "Commission Trust")
+                  // The CommissionTransfer entry has format: "Trade #: X, Received From: Name - Commission Trust - Address"
+                  // Also check for entries from the "final 2 transactions" section (transaction 13) which uses popupDescription
+                  const candidateEntries = ledgerEntries.filter(
                     (entry) =>
                       entry.accountNumber === "10004" &&
                       entry.debit > 0 &&
                       entry.description &&
                       (entry.description.includes("Received From:") ||
-                        entry.description.includes("Received from:"))
+                        entry.description.includes("Received from:")) &&
+                      // Exclude if it matches the CommissionTransfer EFT number
+                      entry.eftNumber?.toString() !==
+                        commissionTransferEFTNumber &&
+                      // Exclude entries that have "Commission Trust" in description (those are from CommissionTransfer)
+                      !entry.description.includes("Commission Trust") &&
+                      // Exclude entries that have "Commission Trust" anywhere (to be safe)
+                      !entry.description
+                        .toLowerCase()
+                        .includes("commission trust")
                   );
+
+                  // If we have candidates, prefer the one that matches the pattern from final transactions
+                  // (format: "Trade #: X - Received From: Name" or "Trade #: X - Address - Received From: Name")
+                  if (candidateEntries.length > 0) {
+                    // Find the one that matches the final transaction pattern (has " - Received From:" with dash before it)
+                    receivedFromLedger =
+                      candidateEntries.find((entry) =>
+                        entry.description.includes(" - Received From:")
+                      ) || candidateEntries[0];
+                  }
                 }
 
                 if (receivedFromLedger) {
@@ -4525,8 +4886,7 @@ const TradeDetailsModal = ({ trade, onClose, onUpdate }) => {
                 commissionReceivedEFT = commissionTrustEFTs.find(
                   (eft) =>
                     eft.recipient &&
-                    (eft.recipient.includes("HomeLife") ||
-                      eft.recipient.includes("Future Realty") ||
+                    (eft.recipient.includes("ABC") ||
                       eft.recipient.includes("Realty Inc"))
                 );
               }
@@ -4566,9 +4926,7 @@ const TradeDetailsModal = ({ trade, onClose, onUpdate }) => {
 
                         <td>${
                           eft.chequeDate || eft.date
-                            ? new Date(
-                                eft.chequeDate || eft.date
-                              ).toLocaleDateString()
+                            ? formatDate(eft.chequeDate || eft.date)
                             : "-"
                         }</td>
 
@@ -4591,8 +4949,6 @@ const TradeDetailsModal = ({ trade, onClose, onUpdate }) => {
 
         </div>
 
-
-
         <div class="section">
 
           <div class="section-title">Commission Trust Agreement</div>
@@ -4605,7 +4961,7 @@ const TradeDetailsModal = ({ trade, onClose, onUpdate }) => {
 
           <div style="margin-bottom: 15px; font-size: 10px; line-height: 1.4;">
 
-            To the best of my knowledge the above information is correct. Dated at Moncton on ${currentDate}
+            To the best of my knowledge the above information is correct. Dated at Markham on ${currentDate}
 
           </div>
 
@@ -4631,13 +4987,155 @@ const TradeDetailsModal = ({ trade, onClose, onUpdate }) => {
 
             <div style="font-size: 10px;">
 
-              Broker of Record: Homelife Top Star Realty Inc., Brokerage
+              Broker of Record: ABC Realty Inc., Brokerage
+
 
             </div>
 
             <div style="border-bottom: 1px solid #000; width: 200px; height: 20px;"></div>
           </div>
         </div>
+
+        ${(() => {
+          // Calculate YTD Income Details for the agent - only show if trade is finalized
+          if (!trade.isFinalized) return "";
+          if (agentYTDEfts.length > 0 && agentCalculations.length > 0) {
+            const agentId = agentCalculations[0].agentId;
+            const agentName = agentCalculations[0].agentName;
+
+            // Calculate totals from YTD EFTs
+            const totalNetCommission = agentYTDEfts.reduce(
+              (sum, eft) => sum + parseFloat(eft.amount || 0),
+              0
+            );
+
+            // Calculate fees and buyer rebate from all trades associated with YTD EFTs
+            let totalFees = 0;
+            let totalBuyerRebate = 0;
+            let totalHST = 0;
+
+            // Sum fees, buyer rebates, and HST from each trade's agent commission list
+            agentYTDEfts.forEach((eft) => {
+              const eftTrade = eft.tradeData || eft.tradeId; // Use attached tradeData or fallback to tradeId
+              const netCommission = parseFloat(eft.amount || 0);
+
+              // Calculate HST using the same formula as Agent Summary: (netCommission / 115) * 15
+              const hst = (netCommission / 115) * 15;
+              totalHST += hst;
+
+              if (eftTrade && eftTrade.agentCommissionList) {
+                // Find agent commission data - try multiple matching strategies
+                let tradeAgent = eftTrade.agentCommissionList.find(
+                  (ac) => ac.agentId === agentId || ac.agentName === agentName
+                );
+
+                if (!tradeAgent && agentInfoForYTD?.employeeNo) {
+                  tradeAgent = eftTrade.agentCommissionList.find(
+                    (ac) => ac.agentId === agentInfoForYTD.employeeNo.toString()
+                  );
+                }
+
+                if (!tradeAgent && eftTrade.agentCommissionList.length === 1) {
+                  tradeAgent = eftTrade.agentCommissionList[0];
+                }
+
+                if (tradeAgent) {
+                  // Use totalFees if available, otherwise calculate fees based on agent fee plan
+                  let feesDeducted = parseFloat(
+                    tradeAgent.totalFees || tradeAgent.feesDeducted || 0
+                  );
+
+                  // If fees not found, calculate based on agent fee plan
+                  if (!feesDeducted && agentInfoForYTD?.feeInfo) {
+                    const feePlan = agentInfoForYTD.feeInfo;
+                    let baseFee = 0;
+
+                    switch (feePlan) {
+                      case "plan250":
+                        baseFee = 250;
+                        break;
+                      case "plan500":
+                        baseFee = 500;
+                        break;
+                      case "plan9010":
+                        baseFee = netCommission * 0.1;
+                        break;
+                      case "plan955":
+                        baseFee = netCommission * 0.05;
+                        break;
+                      case "plan8515":
+                        baseFee = netCommission * 0.13;
+                        break;
+                      case "plan5050":
+                        baseFee = netCommission * 0.5;
+                        break;
+                      case "plan8020":
+                        baseFee = netCommission * 0.2;
+                        break;
+                      case "plan150":
+                        baseFee = 150;
+                        break;
+                      default:
+                        baseFee = 0;
+                    }
+
+                    const taxOnFees = baseFee * 0.13;
+                    feesDeducted = baseFee + taxOnFees;
+                  }
+
+                  totalFees += feesDeducted;
+
+                  // Get buyer rebate if included
+                  if (
+                    tradeAgent.buyerRebateIncluded === "yes" &&
+                    tradeAgent.buyerRebateAmount
+                  ) {
+                    totalBuyerRebate += parseFloat(
+                      tradeAgent.buyerRebateAmount || 0
+                    );
+                  }
+                }
+              }
+            });
+
+            const netCommissionWithoutHST = totalNetCommission - totalHST;
+            const grossEarnings = totalNetCommission + totalFees;
+            const totalIncludingHST = totalNetCommission;
+
+            return `
+              <div class="section">
+                <div class="section-title">YTD Income DETAILS</div>
+                <div style="margin-top: 15px; font-size: 11px; line-height: 1.6;">
+                  <div style="display: flex; justify-content: space-between; margin-bottom: 8px; padding: 5px 0;">
+                    <span style="font-weight: bold;">GROSS Earnings:</span>
+                    <span>${formatCurrency(grossEarnings)}</span>
+                  </div>
+                  <div style="display: flex; justify-content: space-between; margin-bottom: 8px; padding: 5px 0;">
+                    <span style="font-weight: bold;">TOTAL OFFICE SHARE:</span>
+                    <span>${formatCurrency(totalFees)}</span>
+                  </div>
+                  <div style="display: flex; justify-content: space-between; margin-bottom: 8px; padding: 5px 0;">
+                    <span style="font-weight: bold;">NET Commission:</span>
+                    <span>${formatCurrency(netCommissionWithoutHST)}</span>
+                  </div>
+                  <div style="display: flex; justify-content: space-between; margin-bottom: 8px; padding: 5px 0;">
+                    <span style="font-weight: bold;">HST PAID:</span>
+                    <span>${formatCurrency(totalHST)}</span>
+                  </div>
+                  <div style="display: flex; justify-content: space-between; margin-bottom: 8px; padding: 5px 0;">
+                    <span style="font-weight: bold;">TOTAL INCLUDING HST:</span>
+                    <span>${formatCurrency(totalIncludingHST)}</span>
+                  </div>
+                  <div style="display: flex; justify-content: space-between; margin-bottom: 8px; padding: 5px 0;">
+                    <span style="font-weight: bold;">BUYER REBATE:</span>
+                    <span>${formatCurrency(-totalBuyerRebate)}</span>
+                  </div>
+                </div>
+              </div>
+            `;
+          }
+          return "";
+        })()}
       </body>
       </html>
 
@@ -4981,7 +5479,7 @@ const TradeDetailsModal = ({ trade, onClose, onUpdate }) => {
 
         credit: "",
 
-        description: `Trade #${trade.tradeNumber}, Paid to: Homelife Top Star Realty Inc., Brokerage`,
+        description: `Trade #${trade.tradeNumber}, Paid to: ABC Realty Inc., Brokerage`,
       },
 
       {
@@ -4995,7 +5493,7 @@ const TradeDetailsModal = ({ trade, onClose, onUpdate }) => {
 
         credit: feesDeducted,
 
-        description: `Trade #${trade.tradeNumber}, Paid to: Homelife Top Star Realty Inc., Brokerage`,
+        description: `Trade #${trade.tradeNumber}, Paid to: ABC Realty Inc., Brokerage`,
       },
     ];
 
@@ -5113,9 +5611,7 @@ const TradeDetailsModal = ({ trade, onClose, onUpdate }) => {
 
                     <td className="border px-2 py-1">
                       {eft.chequeDate || eft.date
-                        ? new Date(
-                            eft.chequeDate || eft.date
-                          ).toLocaleDateString()
+                        ? formatDate(eft.chequeDate || eft.date)
                         : "-"}
                     </td>
 
@@ -5153,12 +5649,24 @@ const TradeDetailsModal = ({ trade, onClose, onUpdate }) => {
             // For Co-Operating Side, include CommissionTransfer with "Commission Received" description as first transaction
             const tradeClassification = trade?.keyInfo?.classification || "";
             let displayCommissionTrustEFTs = [...commissionTrustEFTs];
+            // Normalize classification for comparison (case-insensitive)
+            const normalizedClassification = (tradeClassification || "")
+              .toUpperCase()
+              .trim();
             if (
-              tradeClassification === "LISTING SIDE" ||
-              tradeClassification === "Listing Side"
+              normalizedClassification === "LISTING SIDE" ||
+              normalizedClassification === "AGENT DOUBLE ENDER"
             ) {
               const commissionTransferEFT = realEstateTrustEFTs.find(
                 (eft) => eft.type === "CommissionTransfer"
+              );
+              console.log(
+                "Commission Transfer EFT found:",
+                commissionTransferEFT,
+                "for classification:",
+                normalizedClassification,
+                "realEstateTrustEFTs:",
+                realEstateTrustEFTs
               );
               if (commissionTransferEFT) {
                 displayCommissionTrustEFTs = [
@@ -5193,16 +5701,44 @@ const TradeDetailsModal = ({ trade, onClose, onUpdate }) => {
               // If trust amount is less than total commission, find and add "Received From" transaction
               if (trustAmount < totalCommission) {
                 // First, try to find the "Received From" transaction from ledger entries (account 10004 with "Received From")
+                // Exclude the CommissionTransfer entry by checking if it matches the CommissionTransfer EFT number
                 let receivedFromLedger = null;
                 if (ledgerEntries && ledgerEntries.length > 0) {
-                  receivedFromLedger = ledgerEntries.find(
+                  // Get the CommissionTransfer EFT number to exclude it
+                  const commissionTransferEFTNumber =
+                    commissionTransferEFT?.eftNumber?.toString() || "";
+
+                  // Find ledger entries that have "Received From:" but exclude the CommissionTransfer one
+                  // The balance payment entry has format: "Trade #: X - Received From: Name" or "Trade #: X - Address - Received From: Name" (no "Commission Trust")
+                  // The CommissionTransfer entry has format: "Trade #: X, Received From: Name - Commission Trust - Address"
+                  // Also check for entries from the "final 2 transactions" section (transaction 13) which uses popupDescription
+                  const candidateEntries = ledgerEntries.filter(
                     (entry) =>
                       entry.accountNumber === "10004" &&
                       entry.debit > 0 &&
                       entry.description &&
                       (entry.description.includes("Received From:") ||
-                        entry.description.includes("Received from:"))
+                        entry.description.includes("Received from:")) &&
+                      // Exclude if it matches the CommissionTransfer EFT number
+                      entry.eftNumber?.toString() !==
+                        commissionTransferEFTNumber &&
+                      // Exclude entries that have "Commission Trust" in description (those are from CommissionTransfer)
+                      !entry.description.includes("Commission Trust") &&
+                      // Exclude entries that have "Commission Trust" anywhere (to be safe)
+                      !entry.description
+                        .toLowerCase()
+                        .includes("commission trust")
                   );
+
+                  // If we have candidates, prefer the one that matches the pattern from final transactions
+                  // (format: "Trade #: X - Received From: Name" or "Trade #: X - Address - Received From: Name")
+                  if (candidateEntries.length > 0) {
+                    // Find the one that matches the final transaction pattern (has " - Received From:" with dash before it)
+                    receivedFromLedger =
+                      candidateEntries.find((entry) =>
+                        entry.description.includes(" - Received From:")
+                      ) || candidateEntries[0];
+                  }
                 }
 
                 if (receivedFromLedger) {
@@ -5379,8 +5915,7 @@ const TradeDetailsModal = ({ trade, onClose, onUpdate }) => {
                 commissionReceivedEFT = commissionTrustEFTs.find(
                   (eft) =>
                     eft.recipient &&
-                    (eft.recipient.includes("HomeLife") ||
-                      eft.recipient.includes("Future Realty") ||
+                    (eft.recipient.includes("ABC") ||
                       eft.recipient.includes("Realty Inc"))
                 );
               }
@@ -5441,9 +5976,7 @@ const TradeDetailsModal = ({ trade, onClose, onUpdate }) => {
 
                       <td className="border px-2 py-1">
                         {eft.chequeDate || eft.date
-                          ? new Date(
-                              eft.chequeDate || eft.date
-                            ).toLocaleDateString()
+                          ? formatDate(eft.chequeDate || eft.date)
                           : "-"}
                       </td>
 

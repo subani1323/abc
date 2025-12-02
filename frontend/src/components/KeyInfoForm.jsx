@@ -422,6 +422,7 @@ const KeyInfoForm = ({
                 >
                   <option value="LISTING SIDE">Listing Side</option>
                   <option value="CO-OPERATING SIDE">Co-operating Side</option>
+                  <option value="AGENT DOUBLE ENDER">Agent Double Ender</option>
                 </select>
               </div>
             </div>

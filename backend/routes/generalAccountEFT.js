@@ -241,6 +241,18 @@ router.get("/", async (req, res) => {
   }
 });
 
+// GET next EFT number from counter (must be before /:id route)
+router.get("/next-number", async (req, res) => {
+  try {
+    await GeneralAccountEFTCounter.initializeCounter();
+    const nextEFTNumber = await GeneralAccountEFTCounter.getNextEFTNumber();
+    res.json({ eftNumber: nextEFTNumber });
+  } catch (error) {
+    console.error("Error getting next EFT number:", error);
+    res.status(500).json({ message: "Server error while getting next EFT number" });
+  }
+});
+
 // GET single EFT by ID
 router.get("/:id", async (req, res) => {
   try {

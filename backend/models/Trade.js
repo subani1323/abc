@@ -104,6 +104,7 @@ const AgentCommissionSchema = new mongoose.Schema(
     agentId: String,
     agentName: String,
     classification: String,
+    transactionType: String, // "LISTING" or "SELLING" for AGENT DOUBLE ENDER
     ytdCommission: String,
     awardAmount: String,
     percentage: Number,

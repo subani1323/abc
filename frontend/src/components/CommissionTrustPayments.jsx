@@ -25,8 +25,9 @@ const CommissionTrustPayments = () => {
   const [isOurBrokerageEFT, setIsOurBrokerageEFT] = useState(false);
 
   // Add state to track EFT creation status
+  // For agentCommission, track per agent using agentId as key
   const [eftCreated, setEftCreated] = useState({
-    agentCommission: false,
+    agentCommission: {}, // Object with agentId as keys: { "100": true, "101": false }
     outsideBrokersCommission: false,
     ourBrokerageCommission: false,
   });
@@ -210,30 +211,31 @@ const CommissionTrustPayments = () => {
       trade.keyInfo?.streetName || ""
     }${trade.keyInfo?.unit ? ` ${trade.keyInfo.unit}` : ""}`.trim();
     try {
-      // Check if Agent Commission Transfer EFT already exists for this trade
-      const existingEFT = await checkCommissionTrustEFT(
-        trade._id,
-        "AgentCommissionTransfer"
-      );
-
-      // Allow up to 2 EFTs for the same trade in Agent Commission Cheques
-      if (existingEFT.exists && existingEFT.count >= 2) {
-        toast.error(
-          `Maximum 2 payments allowed for Trade #${trade.tradeNumber}! 
-          ${
-            existingEFT.count
-          } EFT(s) already created for ${getEFTTypeDisplayName(
-            existingEFT.type
-          )}.`,
-          { duration: 6000 }
-        );
-        // Set EFT as created to disable the button
-        setEftCreated((prev) => ({ ...prev, agentCommission: true }));
-        return;
-      }
-
       const response = await axiosInstance.get(`/trades/${trade._id}`);
       const fullTrade = response.data;
+      
+      // Check EFT status for each agent in the trade
+      const agentEftStatus = {};
+      if (fullTrade.agentCommissionList && fullTrade.agentCommissionList.length > 0) {
+        // Get unique agent IDs
+        const uniqueAgentIds = [...new Set(fullTrade.agentCommissionList.map(agent => agent.agentId))];
+        
+        // Check EFT status for each unique agent
+        for (const agentId of uniqueAgentIds) {
+          const existingEFT = await checkCommissionTrustEFT(
+            trade._id,
+            "AgentCommissionTransfer",
+            agentId
+          );
+          agentEftStatus[agentId] = existingEFT.exists;
+        }
+      }
+      
+      setEftCreated((prev) => ({ 
+        ...prev, 
+        agentCommission: agentEftStatus 
+      }));
+      
       setAgentCommissionForm((prev) => ({
         ...prev,
         tradeNumber: `${trade.tradeNumber} - ${address}`,
@@ -281,6 +283,35 @@ const CommissionTrustPayments = () => {
       return;
     }
 
+    // Check if EFT already exists for this specific agent
+    const existingEFT = await checkCommissionTrustEFT(
+      trade._id,
+      "AgentCommissionTransfer",
+      selectedAgent.agentId
+    );
+
+    // Only block if EFT exists AND the agentId matches (to handle edge cases where old EFTs might not have agentId)
+    if (existingEFT.exists) {
+      // Verify that the found EFT is actually for this agent
+      // If agentId doesn't match, it might be an old EFT without proper agentId, so allow creation
+      if (existingEFT.agentId && existingEFT.agentId !== selectedAgent.agentId) {
+        console.warn(`Found EFT #${existingEFT.eftNumber} but agentId mismatch. Expected: ${selectedAgent.agentId}, Found: ${existingEFT.agentId}. Allowing creation.`);
+        // Continue with EFT creation
+      } else if (existingEFT.agentId === selectedAgent.agentId) {
+        // EFT exists for this exact agent, block creation
+        toast.error(
+          `Payment already completed for Agent ${selectedAgent.agentName} (${selectedAgent.agentId}) on Trade #${trade.tradeNumber}! 
+          EFT #${existingEFT.eftNumber} was created on ${formatDate(
+            existingEFT.date
+          )} 
+          for ${getEFTTypeDisplayName(existingEFT.type)}.`,
+          { duration: 6000 }
+        );
+        return;
+      }
+      // If agentId is null/undefined in existing EFT, allow creation (might be old record)
+    }
+
     try {
       console.log("Selected agent:", selectedAgent);
       console.log("Agent ID:", selectedAgent.agentId);
@@ -297,13 +328,13 @@ const CommissionTrustPayments = () => {
           console.log("Company profile not found, using default values");
           // Use default company info if profile doesn't exist
           companyInfo = {
-            companyName: "Homelife Top Star Realty Inc., Brokerage",
-            address: "9889 Markham Road, Suite 201",
-            city: "Markham",
-            province: "Ontario",
-            postalCode: "L6E OB7",
-            phone: "905-209-1400",
-            fax: "Fax",
+            companyName: "ABC Realty Inc., Brokerage",
+            address: "634 Champlain St",
+            city: "Dieppe",
+            province: "NB",
+            postalCode: "E1A 1P4",
+            phone: "123 456 7890",
+            fax: "123 456 7891",
             email: "email@company.com",
           };
         } else {
@@ -323,7 +354,23 @@ const CommissionTrustPayments = () => {
       console.log("Agent details:", agentDetails);
 
       // 3. Create EFT record in the database
-      const netCommission = parseFloat(selectedAgent.netCommission || 0);
+      // Calculate net commission - sum for AGENT DOUBLE ENDER, single for others
+      let netCommission = 0;
+      if (trade.keyInfo?.classification === "AGENT DOUBLE ENDER") {
+        // Sum all net commissions for this agent with AGENT DOUBLE ENDER classification
+        const agentTransactions = trade.agentCommissionList?.filter(
+          (agent) =>
+            agent.agentId === selectedAgent.agentId &&
+            agent.classification === "AGENT DOUBLE ENDER"
+        ) || [];
+
+        netCommission = agentTransactions.reduce((sum, agent) => {
+          return sum + (parseFloat(agent.netCommission || 0));
+        }, 0);
+      } else {
+        // For other classifications, use single agent's net commission
+        netCommission = parseFloat(selectedAgent.netCommission || 0);
+      }
       console.log("Creating EFT for amount:", netCommission);
       const eftResponse = await axiosInstance.post(
         "/commission-trust-eft/agent-commission",
@@ -412,8 +459,14 @@ const CommissionTrustPayments = () => {
       setEftReceiptData(dataForReceipt);
       setIsOurBrokerageEFT(false);
       setShowEFTReceipt(true);
-      // Set EFT as created to disable the button
-      setEftCreated((prev) => ({ ...prev, agentCommission: true }));
+      // Set EFT as created for this specific agent to disable the button
+      setEftCreated((prev) => ({ 
+        ...prev, 
+        agentCommission: {
+          ...prev.agentCommission,
+          [selectedAgent.agentId]: true
+        }
+      }));
       toast.success(
         "Transaction posted to Chart of Accounts and Ledger successfully!"
       );
@@ -443,7 +496,7 @@ const CommissionTrustPayments = () => {
   };
 
   // Agent Commission Details Form Component
-  const AgentCommissionDetailsForm = ({ trade, selectedAgentId, onBack }) => {
+  const AgentCommissionDetailsForm = ({ trade, selectedAgentId, onBack, eftCreatedForAgent }) => {
     const [formState, setFormState] = useState({
       chequeDate: getCurrentMDYDate(),
       bankAccount: "Commission Trust",
@@ -465,7 +518,23 @@ const CommissionTrustPayments = () => {
             (agent) => agent.agentId === selectedAgentId
           ) || {};
 
-        const netCommission = parseFloat(selectedAgent.netCommission || 0);
+        // Check if classification is AGENT DOUBLE ENDER
+        let netCommission = 0;
+        if (trade.keyInfo?.classification === "AGENT DOUBLE ENDER") {
+          // Sum all net commissions for this agent with AGENT DOUBLE ENDER classification
+          const agentTransactions = trade.agentCommissionList?.filter(
+            (agent) =>
+              agent.agentId === selectedAgentId &&
+              agent.classification === "AGENT DOUBLE ENDER"
+          ) || [];
+
+          netCommission = agentTransactions.reduce((sum, agent) => {
+            return sum + (parseFloat(agent.netCommission || 0));
+          }, 0);
+        } else {
+          // For other classifications, use single agent's net commission
+          netCommission = parseFloat(selectedAgent.netCommission || 0);
+        }
 
         const address = `${trade.keyInfo?.streetNumber || ""} ${
           trade.keyInfo?.streetName || ""
@@ -665,14 +734,14 @@ const CommissionTrustPayments = () => {
           </button>
           <button
             onClick={() => handleAgentCommissionEFTClick(formState)}
-            disabled={eftCreated.agentCommission}
+            disabled={eftCreatedForAgent}
             className={`py-2 px-6 rounded-md transition-colors ${
-              eftCreated.agentCommission
+              eftCreatedForAgent
                 ? "bg-gray-400 text-gray-600 cursor-not-allowed"
                 : "bg-gray-200 text-black hover:bg-gray-300"
             }`}
           >
-            {eftCreated.agentCommission ? "EFT Created" : "E.F.T."}
+            {eftCreatedForAgent ? "EFT Created" : "E.F.T."}
           </button>
           <button
             onClick={onBack}
@@ -783,13 +852,13 @@ const CommissionTrustPayments = () => {
             console.log("Company profile not found, using default values");
             // Use default company info if profile doesn't exist
             companyInfo = {
-              companyName: "Homelife Top Star Realty Inc., Brokerage",
-              address: "9889 Markham Road, Suite 201",
-              city: "Markham",
-              province: "Ontario",
-              postalCode: "L6E OB7",
-              phone: "905-209-1400",
-              fax: "Fax",
+              companyName: "ABC Realty Inc., Brokerage",
+              address: "634 Champlain St",
+              city: "Dieppe",
+              province: "NB",
+              postalCode: "E1A 1P4",
+              phone: "123 456 7890",
+              fax: "123 456 7891",
               email: "email@company.com",
             };
           } else {
@@ -1140,7 +1209,7 @@ const CommissionTrustPayments = () => {
           {
             tradeId: trade._id,
             amount: Number(amount),
-            recipient: "Homelife Top Star Realty  Inc., Brokerage ",
+            recipient: "ABC Realty Inc., Brokerage ",
             description: "Transfer Office Share",
             chequeDate: formState.chequeDate,
           }
@@ -1176,17 +1245,17 @@ const CommissionTrustPayments = () => {
         // 3. Prepare receipt data
         const dataForReceipt = {
           eftNumber: eftNumber,
-          paidTo: "Homelife Top Star Realty  Inc., Brokerage ",
+          paidTo: "ABC Realty Inc., Brokerage ",
           trade: `${trade.tradeNumber} ${tradeAddress}`,
           notes:
             totalBuyerRebates > 0
               ? "Transfer Office Share (includes buyer rebates)"
               : "Transfer Office Share",
           amount: amount,
-          payTo: "Homelife Top Star Realty Inc., Brokerage",
+          payTo: "ABC Realty Inc., Brokerage",
           orderOf: {
-            address: "9889 Markham Road, Suite 201",
-            cityProvincePostal: "Markham, Ontario L6E OB7",
+            address: "634 Champlain St",
+            cityProvincePostal: "Dieppe, NB E1A 1P4",
           },
           note: `${trade.tradeNumber} ${tradeAddress}`,
           chequeDate: formState.chequeDate,
@@ -1773,13 +1842,24 @@ const CommissionTrustPayments = () => {
                               ? "Select an agent"
                               : "Select a trade first"}
                           </option>
-                          {agentCommissionForm.selectedTrade?.agentCommissionList?.map(
-                            (agent, index) => (
+                          {(() => {
+                            // Filter unique agents by agentId to avoid duplicates
+                            const uniqueAgents = [];
+                            const seenAgentIds = new Set();
+                            
+                            agentCommissionForm.selectedTrade?.agentCommissionList?.forEach((agent) => {
+                              if (!seenAgentIds.has(agent.agentId)) {
+                                seenAgentIds.add(agent.agentId);
+                                uniqueAgents.push(agent);
+                              }
+                            });
+                            
+                            return uniqueAgents.map((agent, index) => (
                               <option key={index} value={agent.agentId}>
                                 {agent.agentName} ({agent.agentId})
                               </option>
-                            )
-                          )}
+                            ));
+                          })()}
                         </select>
                       </div>
 
@@ -1799,6 +1879,7 @@ const CommissionTrustPayments = () => {
                     trade={agentCommissionForm.selectedTrade}
                     selectedAgentId={agentCommissionForm.selectedAgentId}
                     onBack={() => setShowDetailsForm(false)}
+                    eftCreatedForAgent={eftCreated.agentCommission[agentCommissionForm.selectedAgentId] || false}
                   />
                 )}
               </div>

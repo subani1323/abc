@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import Navbar from "./Navbar";
-import companyLogo from "../Assets/logo.jpeg";
+import companyLogo from "../Assets/logo3.jpg";
 import { useNavigate, useLocation } from "react-router-dom";
 import axiosInstance from "../config/axios";
 

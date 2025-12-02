@@ -1,10 +1,10 @@
 import React, { useState, useRef } from "react";
 import Navbar from "./Navbar";
 import FinanceSidebar from "./FinanceSidebar";
-import logo from "../Assets/logo.jpeg";
+import logo from "../Assets/logo3.jpg";
 import axiosInstance from "../config/axios";
 
-const COMPANY_NAME = "Homelife Top Star Realty  Inc., Brokerage";
+const COMPANY_NAME = "ABC Realty Inc., Brokerage";
 const ACCOUNTS_TABLE1 = ["23000", "23001"];
 const ACCOUNTS_TABLE2 = ["45100", "43100", "44100"];
 const ACCOUNT_LABELS = {
@@ -215,7 +215,7 @@ const HSTReport = () => {
               {/* Print-only Header */}
               <div className="print-header mb-6 text-center">
                 <img
-                  src="/logo.jpeg"
+                  src="/logo3.jpg"
                   alt="Company Logo"
                   className="mx-auto mb-2"
                   style={{ maxWidth: 120, maxHeight: 120 }}

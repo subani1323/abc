@@ -12,6 +12,7 @@ const TradeARJournal = () => {
   const [showReport, setShowReport] = useState(false);
   const [reportData, setReportData] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
 
   // Helper to format date without timezone conversion issues
   const formatDate = (dateStr) => {
@@ -35,20 +36,108 @@ const TradeARJournal = () => {
       return;
     }
 
+    setLoading(true);
+    setError("");
     try {
-      setLoading(true);
-      console.log(
-        "Fetching A/R Commission transactions for date range:",
-        fromDate,
-        "to",
-        toDate
+      // Fetch ledger data from backend
+      const response = await axiosInstance.get("/ledger");
+      const ledgerData = response.data || [];
+
+      // Get cash receipt transactions from localStorage (same as Trial Balance)
+      const cashReceiptTransactions = JSON.parse(
+        localStorage.getItem("trialBalanceTransactions") || "[]"
       );
 
-      const reportData = [];
+      // Filter localStorage transactions by date range
+      const startDate = new Date(fromDate);
+      startDate.setUTCHours(0, 0, 0, 0);
+      const endDate = new Date(toDate);
+      endDate.setUTCHours(23, 59, 59, 999);
 
-      // TODO: Fetch the actual opening balance from your database
-      // This should come from the 12200 A/R - Commission From Deals account balance
-      // For now, using 0 as a more realistic starting point
+      const filteredLocalStorageTransactions = cashReceiptTransactions.filter(
+        (entry) => {
+          const entryDate = entry.date
+            ? new Date(entry.date)
+            : new Date(entry.createdAt || 0);
+          return entryDate >= startDate && entryDate <= endDate;
+        }
+      );
+
+      // Combine backend data with localStorage transactions
+      const allLedgerData = [
+        ...filteredLocalStorageTransactions,
+        ...ledgerData,
+      ];
+
+      // Filter for A/R Commission account (12200) and date range
+      const filteredTransactions = allLedgerData.filter((entry) => {
+        const entryDate = new Date(
+          entry.date || entry.transactionDate || entry.createdAt
+        );
+        return (
+          entry.accountNumber === "12200" && // A/R - Commission From Deals
+          entryDate >= startDate &&
+          entryDate <= endDate
+        );
+      });
+
+      // Helper function to extract trade number from transaction
+      const extractTradeNumber = (transaction) => {
+        let tradeNumber = "";
+        const cleanDescription = transaction.description || "";
+
+        // Try to extract trade number from description (e.g., "Trade #: 203 - ...")
+        const tradeMatch = cleanDescription.match(/Trade #: (\d+)/i);
+        if (tradeMatch) {
+          tradeNumber = tradeMatch[1];
+        } else {
+          // Fallback to other fields
+          tradeNumber =
+            transaction.tradeNumber ||
+            transaction.reference ||
+            transaction.tradeId ||
+            "";
+        }
+
+        // If still no trade number, try to extract from reference
+        if (!tradeNumber && transaction.reference) {
+          const refMatch = transaction.reference.match(/(\d+)/);
+          if (refMatch) {
+            tradeNumber = refMatch[1];
+          }
+        }
+
+        return tradeNumber;
+      };
+
+      // Sort transactions by trade number (ascending), then by date within same trade number
+      filteredTransactions.sort((a, b) => {
+        const tradeNumA = extractTradeNumber(a);
+        const tradeNumB = extractTradeNumber(b);
+
+        // Convert to numbers for proper numeric sorting
+        // Empty or invalid trade numbers go to the end (treated as very large number)
+        const numA =
+          tradeNumA && !isNaN(parseInt(tradeNumA, 10))
+            ? parseInt(tradeNumA, 10)
+            : Number.MAX_SAFE_INTEGER;
+        const numB =
+          tradeNumB && !isNaN(parseInt(tradeNumB, 10))
+            ? parseInt(tradeNumB, 10)
+            : Number.MAX_SAFE_INTEGER;
+
+        // First sort by trade number
+        if (numA !== numB) {
+          return numA - numB;
+        }
+
+        // If trade numbers are equal, sort by date
+        const dateA = new Date(a.date || a.transactionDate || a.createdAt);
+        const dateB = new Date(b.date || b.transactionDate || b.createdAt);
+        return dateA - dateB;
+      });
+
+      const reportData = [];
       let runningBalance = 0;
 
       // Add opening balance entry
@@ -63,40 +152,91 @@ const TradeARJournal = () => {
         isOpening: true,
       });
 
-      // For the selected time period, only show the 2 actual transactions that occurred
-      // Based on your example, these are the only transactions in the date range
+      // Process each transaction sorted by trade number
+      for (const transaction of filteredTransactions) {
+        const amount = parseFloat(transaction.amount || 0);
+        const debit = parseFloat(transaction.debit || 0);
+        const credit = parseFloat(transaction.credit || 0);
 
-      // Transaction 1: Trade 203 - Commission receivable
-      runningBalance += 2260.0;
-      reportData.push({
-        tradeNumber: "203",
-        description: "23 Linwell Rd",
-        type: "AR",
-        reference: "EFT4054",
-        depDate: "2025-09-08",
-        amount: 2260.0,
-        balance: runningBalance,
-        isOpening: false,
-      });
+        // Extract trade number from description or other fields
+        let tradeNumber = "";
+        let cleanDescription = transaction.description || "";
 
-      // Transaction 2: Trade 203 - Commission payment
-      runningBalance -= 2260.0;
-      reportData.push({
-        tradeNumber: "203",
-        description: "HomeLife Future Realty Inc.",
-        type: "AR",
-        reference: "EFT4054",
-        depDate: "2025-09-09",
-        amount: -2260.0,
-        balance: runningBalance,
-        isOpening: false,
-      });
+        // Try to extract trade number from description (e.g., "Trade #: 203 - ...")
+        const tradeMatch = cleanDescription.match(/Trade #: (\d+)/i);
+        if (tradeMatch) {
+          tradeNumber = tradeMatch[1];
+          // Remove the trade number prefix from description
+          cleanDescription = cleanDescription.replace(
+            /^Trade #: \d+\s*-\s*/i,
+            ""
+          );
+        } else {
+          // Fallback to other fields
+          tradeNumber =
+            transaction.tradeNumber ||
+            transaction.reference ||
+            transaction.tradeId ||
+            "";
+        }
 
-      console.log("Final A/R Journal report data:", reportData);
+        // If still no trade number, try to extract from reference
+        if (!tradeNumber && transaction.reference) {
+          const refMatch = transaction.reference.match(/(\d+)/);
+          if (refMatch) {
+            tradeNumber = refMatch[1];
+          }
+        }
+
+        // Determine if this is a receivable (debit) or payment (credit)
+        // Based on the first image pattern: positive amounts decrease balance, negative amounts increase balance
+        if (debit > 0) {
+          // This is a receivable (commission earned) - positive amount decreases balance
+          runningBalance -= debit;
+
+          reportData.push({
+            tradeNumber: tradeNumber,
+            description: cleanDescription || "Commission Receivable",
+            type: "AR",
+            reference:
+              transaction.eftNumber ||
+              transaction.reference ||
+              `EFT${tradeNumber}`,
+            depDate: new Date(transaction.date || transaction.transactionDate)
+              .toISOString()
+              .split("T")[0],
+            amount: debit,
+            balance: runningBalance,
+            isOpening: false,
+          });
+        } else if (credit > 0) {
+          // This is a payment (commission paid out) - negative amount increases balance
+          runningBalance += credit;
+
+          reportData.push({
+            tradeNumber: tradeNumber,
+            description: cleanDescription || "Commission Payment",
+            type: "AR",
+            reference:
+              transaction.eftNumber ||
+              transaction.reference ||
+              `EFT${tradeNumber}`,
+            depDate: new Date(transaction.date || transaction.transactionDate)
+              .toISOString()
+              .split("T")[0],
+            amount: -credit,
+            balance: runningBalance,
+            isOpening: false,
+          });
+        }
+      }
+
       setReportData(reportData);
       setShowReport(true);
-    } catch (error) {
-      console.error("Error generating A/R Journal report:", error);
+    } catch (err) {
+      setError("Failed to fetch trade A/R journal data");
+      setReportData([]);
+      console.error("Error fetching trade A/R journal data:", err);
       alert("Error generating report. Please try again.");
     } finally {
       setLoading(false);
@@ -245,16 +385,21 @@ const TradeARJournal = () => {
             {/* Report Display */}
             {showReport && (
               <div className="bg-white border rounded-lg shadow-sm print-report">
+                {error && (
+                  <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded mb-4 no-print">
+                    {error}
+                  </div>
+                )}
                 {/* Report Header */}
                 <div className="p-4 border-b bg-gray-50">
                   <div className="text-center">
                     <img
-                      src="/logo.jpeg"
-                      alt="Homelife Top Star Realty Inc. Logo"
+                      src="/logo3.jpg"
+                      alt="ABC Realty Inc. Logo"
                       className="mx-auto mb-2 h-12 w-auto"
                     />
                     <h3 className="text-lg font-bold text-gray-800">
-                      Homelife Top Star Realty Inc., Brokerage
+                      ABC Realty Inc., Brokerage
                     </h3>
                     <h4 className="text-md font-semibold text-gray-700">
                       TRADE A/R JOURNAL (G/L #12200) - BY DATE

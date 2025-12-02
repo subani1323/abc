@@ -121,11 +121,11 @@ router.post("/send-invoice", async (req, res) => {
       </head>
       <body>
         <div class="header">
-          <div class="company-title">Homelife Top Star Realty Inc., Brokerage</div>
+          <div class="company-title">ABC Realty Inc., Brokerage</div>
           <div class="company-address">
-            9889 Markham Road, Suite 201<br/>
-            Markham, Ontario L6E OB7<br/>
-            Phone: 905-209-1400 | Fax: 905-209-1403
+            634 Champlain St<br/>
+            Dieppe, NB E1A 1P4<br/>
+            Phone: 123 456 7890 | Fax: 123 456 7891
           </div>
         </div>
 
@@ -186,7 +186,7 @@ router.post("/send-invoice", async (req, res) => {
         </div>
 
         <div class="bank-details">
-          <div class="bold" style="margin-bottom: 10px;">Please make cheque payable to Homelife Top Star Realty Inc., Brokerage or adding by EFT using the Bank Details below:</div>
+          <div class="bold" style="margin-bottom: 10px;">Please make cheque payable to ABC Realty Inc., Brokerage or adding by EFT using the Bank Details below:</div>
           <div><b>Bank:</b> The Toronto-Dominion Bank</div>
           <div><b>Institution:</b> 004</div>
           <div><b>Transit:</b> 13132</div>
@@ -199,7 +199,7 @@ router.post("/send-invoice", async (req, res) => {
           Sincerely,<br/>
           <strong>Daphney Roy</strong><br/>
           Administrator<br/>
-          Homelife Top Star Realty Inc., Brokerage
+          ABC Realty Inc., Brokerage
         </div>
       </body>
       </html>
@@ -207,7 +207,7 @@ router.post("/send-invoice", async (req, res) => {
 
     // Email options
     const mailOptions = {
-      from: `"Homelife Top Star Realty" <${process.env.EMAIL_USER}>`,
+      from: `"ABC Realty Inc." <${process.env.EMAIL_USER}>`,
       to: recipientEmail,
       subject: `Invoice - Trade #${invoiceData.tradeNumber || "N/A"} - ${
         invoiceData.propertyAddress || ""
@@ -293,10 +293,10 @@ router.post("/send-invoice-pdf", async (req, res) => {
         </head>
         <body>
           <div class="header">
-            <img src="https://res.cloudinary.com/dyv1yieeq/image/upload/v1759428862/logo_tonzim.jpg" alt="Homelife Top Star Realty Inc. Logo" style="width: 120px; margin-bottom: 10px;" />
-            <div class="company-title">Homelife Top Star Realty Inc., Brokerage</div>
-            <div class="company-address">9889 Markham Road, Suite 201, Markham, Ontario L6E OB7</div>
-            <div>Office: 905-209-1400 | Fax: 905-209-1403</div>
+            <img src="https://res.cloudinary.com/dyv1yieeq/image/upload/v1759428862/logo_tonzim.jpg" alt="ABC Realty Inc. Logo" style="width: 120px; margin-bottom: 10px;" />
+            <div class="company-title">ABC Realty Inc., Brokerage</div>
+            <div class="company-address">634 Champlain St, Dieppe, NB E1A 1P4</div>
+            <div>Office: 123 456 7890 | Fax: 123 456 7891</div>
           </div>
           <div class="section">
             <div>${invoiceData.date}</div>
@@ -369,7 +369,7 @@ router.post("/send-invoice-pdf", async (req, res) => {
                 ? `
             <div class="bank-details">
               <br/>
-              <b>Please make cheque payable to Homelife Top Star Realty Inc., Brokerage or adding by EFT using the Bank Details below:</b><br/>
+              <b>Please make cheque payable to ABC Realty Inc., Brokerage or adding by EFT using the Bank Details below:</b><br/>
               Bank: The Toronto-Dominion Bank<br/>
               Institution: 004<br/>
               Transit: 13132<br/>
@@ -380,14 +380,14 @@ router.post("/send-invoice-pdf", async (req, res) => {
             }
           </div>
           <div class="footer">
-            Please feel free to contact our deals department should you require more information/clarification. 905-209-1400. Or E-mail adminnb@bestwayrealtyinc.com.<br/><br/>
+            Please feel free to contact our deals department should you require more information/clarification. 123 456 7890. Or E-mail adminnb@bestwayrealtyinc.com.<br/><br/>
             Sincerely,<br/>
             Administrator<br/>
-            Homelife Top Star Realty Inc., Brokerage<br/>
+            ABC Realty Inc., Brokerage<br/>
             66 Antibes Dr<br/>
             Brampton Ontario L6X 5H5<br/>
             Office:416-365-0100<br/>
-            Fax: 905-209-1403<br/>
+            Fax: 123 456 7891<br/>
             adminnb@bestwayrealtyinc.com
           </div>
         </body>
@@ -415,10 +415,10 @@ router.post("/send-invoice-pdf", async (req, res) => {
         </head>
         <body>
           <div class="header">
-            <img src="https://res.cloudinary.com/dyv1yieeq/image/upload/v1759428862/logo_tonzim.jpg" alt="Homelife Top Star Realty Inc. Logo" style="width: 120px; margin-bottom: 10px;" />
-            <div style="font-size: 20px; font-weight: bold; margin-top: 8px;">Homelife Top Star Realty Inc., Brokerage</div>
-            <div>9889 Markham Road, Suite 201<br/>Markham, Ontario L6E OB7</div>
-            <div>Phone: 905-209-1400 &nbsp; Fax: 905-209-1403</div>
+            <img src="https://res.cloudinary.com/dyv1yieeq/image/upload/v1759428862/logo_tonzim.jpg" alt="ABC Realty Inc. Logo" style="width: 120px; margin-bottom: 10px;" />
+            <div style="font-size: 20px; font-weight: bold; margin-top: 8px;">ABC Realty Inc., Brokerage</div>
+            <div>634 Champlain St<br/>Dieppe, NB E1A 1P4</div>
+            <div>Phone: 123 456 7890 &nbsp; Fax: 123 456 7891</div>
           </div>
           <br/>
           <div>${invoiceData.date}</div>
@@ -464,7 +464,7 @@ router.post("/send-invoice-pdf", async (req, res) => {
           <div>Closing Scheduled for ${invoiceData.closingDate}.</div>
           <div>Our reference number is ${invoiceData.referenceNumber}.</div>
           <br/>
-          <div style="font-weight: bold;">Please make cheque payable to Homelife Top Star Realty Inc., Brokerage or adding by EFT using the Bank Details below:</div>
+          <div style="font-weight: bold;">Please make cheque payable to ABC Realty Inc., Brokerage or adding by EFT using the Bank Details below:</div>
           <div class="bank-details">
             <b>Bank:</b> The Toronto-Dominion Bank <br/>
             <b>Institution:</b> 004<br/>
@@ -508,10 +508,10 @@ router.post("/send-invoice-pdf", async (req, res) => {
         </head>
         <body>
           <div class="header">
-            <img src="https://res.cloudinary.com/dyv1yieeq/image/upload/v1759428862/logo_tonzim.jpg" alt="Homelife Top Star Realty Inc. Logo" style="width: 120px; margin-bottom: 10px;" />
-            <div class="company-title">Homelife Top Star Realty Inc., Brokerage</div>
-            <div class="company-address">9889 Markham Road, Suite 201 Markham, Ontario L6E OB7</div>
-            <div>Phone: 905-209-1400 | Fax: 905-209-1403</div>
+            <img src="https://res.cloudinary.com/dyv1yieeq/image/upload/v1759428862/logo_tonzim.jpg" alt="ABC Realty Inc. Logo" style="width: 120px; margin-bottom: 10px;" />
+            <div class="company-title">ABC Realty Inc., Brokerage</div>
+            <div class="company-address">634 Champlain St Dieppe, NB E1A 1P4</div>
+            <div>Phone: 123 456 7890 | Fax: 123 456 7891</div>
           </div>
           <div class="section">
             <div>${invoiceData.date}</div>
@@ -646,9 +646,9 @@ Amount Due: $${Number(
 If you have any questions, please don't hesitate to contact us at 506-268-2900 or adminnb@bestwayrealtyinc.com.
 
 Best regards,
-Homelife Top Star Realty Inc., Brokerage
-9889 Markham Road, Suite 201
-Markham, Ontario L6E OB7
+ABC Realty Inc., Brokerage
+634 Champlain St
+Dieppe, NB E1A 1P4
 Phone: 506-268-2900
 
 Please confirm receipt of this email. 
@@ -679,13 +679,13 @@ Total Commission: $${Number(invoiceData.totalCommission || 0).toLocaleString(
         }
       )}
 
-If you have any questions, please don't hesitate to contact us at 905-209-1400 or administrator@homelifetopstar.com.
+If you have any questions, please don't hesitate to contact us at 123 456 7890 or administrator@homelifetopstar.com.
 
 Best regards,
-Homelife Top Star Realty Inc., Brokerage
-9889 Markham Road, Suite 201
-Markham, Ontario L6E OB7
-Phone: 905-209-1400
+ABC Realty Inc., Brokerage
+634 Champlain St
+Dieppe, NB E1A 1P4
+Phone: 123 456 7890
 
 Please confirm receipt of this email.
       `;
@@ -710,9 +710,9 @@ Amount Due: $${Number(invoiceData.total || 0).toLocaleString(undefined, {
 If you have any questions, please don't hesitate to contact us at 506-268-2900 or adminnb@bestwayrealtyinc.com.
 
 Best regards,
-Homelife Top Star Realty Inc., Brokerage
-9889 Markham Road, Suite 201
-Markham, Ontario L6E OB7
+ABC Realty Inc., Brokerage
+634 Champlain St
+Dieppe, NB E1A 1P4
 Phone: 506-268-2900
 
 Please confirm receipt of this email. Please
@@ -724,7 +724,7 @@ Don't reply to the sender email.
     }
 
     const mailOptions = {
-      from: `"Homelife Top Star Realty" <${process.env.EMAIL_USER}>`,
+      from: `"ABC Realty Inc." <${process.env.EMAIL_USER}>`,
       to: recipientEmail,
       subject: subject,
       text: emailText,

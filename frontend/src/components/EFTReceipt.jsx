@@ -1,13 +1,13 @@
 import React from "react";
-import logo from "../Assets/logo.jpeg";
+import logo from "../Assets/logo3.jpg";
 import { toWords } from "number-to-words";
 
 const EFTReceipt = ({ data, onClose, hideTradeSellerBuyer }) => {
   const companyInfo = {
-    name: "Homelife Top Star Realty Inc., Brokerage",
-    addressLine1: "9889 Markham Road, Suite 201",
-    addressLine2: "Markham, Ontario L6E OB7",
-    phone: "905-209-1400",
+    name: "ABC Realty Inc., Brokerage",
+    addressLine1: "634 Champlain St",
+    addressLine2: "Dieppe, NB E1A 1P4",
+    phone: "123 456 7890",
   };
 
   if (!data) {
@@ -273,7 +273,7 @@ const EFTReceipt = ({ data, onClose, hideTradeSellerBuyer }) => {
               <div class="header-section">
                 <div style="display: flex; justify-content: space-between; align-items: flex-start;">
                   <div style="display: flex; align-items: flex-start;">
-                    <img src="${logo}" alt="Homelife Top Star Realty Inc. Logo" class="logo" />
+                    <img src="${logo}" alt="ABC Realty Inc. Logo" class="logo" />
                     <div class="company-info">
                       <div class="company-name">${companyInfo.name}</div>
                       <div class="company-address">${
@@ -386,7 +386,7 @@ const EFTReceipt = ({ data, onClose, hideTradeSellerBuyer }) => {
             <div className="flex items-start">
               <img
                 src={logo}
-                alt="Homelife Top Star Realty Inc. Logo"
+                alt="ABC Realty Inc. Logo"
                 className="h-20 mr-6"
               />
               <div>

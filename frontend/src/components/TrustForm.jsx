@@ -1,11 +1,11 @@
 import React, { useState } from "react";
-import logo1 from "../Assets/logo.jpeg";
+import logo1 from "../Assets/logo3.jpg";
 import { toast } from "react-toastify";
 import axiosInstance from "../config/axios";
 
 const initialDeposit = {
   weHold: "Yes",
-  heldBy: "Homelife Top Star Realty Inc., Brokerage",
+  heldBy: "ABC Realty Inc., Brokerage",
   received: "Yes",
   depositDate: "",
   receivedFrom: "",
@@ -33,7 +33,7 @@ const TrustForm = ({ trustRecords, setTrustRecords, tradeNumber }) => {
         setDeposit((prev) => ({
           ...prev,
           weHold: value,
-          heldBy: "Homelife Top Star Realty Inc., Brokerage",
+          heldBy: "ABC Realty Inc., Brokerage",
         }));
       } else {
         setDeposit((prev) => ({ ...prev, weHold: value, heldBy: "" }));
@@ -289,13 +289,13 @@ const TrustForm = ({ trustRecords, setTrustRecords, tradeNumber }) => {
         <div class="receipt-container">
           <div class="header">
             <div class="company-info">
-                      <h2>Homelife Top Star Realty Inc., Brokerage</h2>
-        <p>9889 Markham Road, Suite 201</p>
-        <p>Markham, Ontario L6E OB7</p>
-        <p>Phone: 905-209-1400</p>
+                      <h2>ABC Realty Inc., Brokerage</h2>
+        <p>634 Champlain St</p>
+        <p>Dieppe, NB E1A 1P4</p>
+        <p>Phone: 123 456 7890</p>
             </div>
             <div class="logo">
-              <img src="/logo.jpeg" alt="Logo" style="width: 100%; height: auto;" />
+              <img src="/logo3.jpg" alt="Logo" style="width: 100%; height: auto;" />
             </div>
           </div>
           <div class="receipt-title">RECEIPT</div>

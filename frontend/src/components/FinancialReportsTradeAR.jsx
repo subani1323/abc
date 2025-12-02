@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import Navbar from "./Navbar";
 import { FaArrowLeft, FaPrint } from "react-icons/fa";
 import axiosInstance from "../config/axios";
-import logo from "../Assets/logo1.jpg";
+import logo from "../Assets/logo3.jpg";
 
 const FinancialReportsTradeAR = () => {
   const navigate = useNavigate();
@@ -24,17 +24,38 @@ const FinancialReportsTradeAR = () => {
     setLoading(true);
     setError("");
     try {
-      // Fetch ledger data for A/R Commission account (12200)
+      // Fetch ledger data from backend
       const response = await axiosInstance.get("/ledger");
       const ledgerData = response.data || [];
 
-      // Filter for A/R Commission account (12200) and date range
+      // Get cash receipt transactions from localStorage (same as Trial Balance)
+      const cashReceiptTransactions = JSON.parse(
+        localStorage.getItem("trialBalanceTransactions") || "[]"
+      );
+
+      // Filter localStorage transactions by date range
       const startDate = new Date(fromDate);
       startDate.setUTCHours(0, 0, 0, 0);
       const endDate = new Date(toDate);
       endDate.setUTCHours(23, 59, 59, 999);
 
-      const filteredTransactions = ledgerData.filter((entry) => {
+      const filteredLocalStorageTransactions = cashReceiptTransactions.filter(
+        (entry) => {
+          const entryDate = entry.date
+            ? new Date(entry.date)
+            : new Date(entry.createdAt || 0);
+          return entryDate >= startDate && entryDate <= endDate;
+        }
+      );
+
+      // Combine backend data with localStorage transactions
+      const allLedgerData = [
+        ...filteredLocalStorageTransactions,
+        ...ledgerData,
+      ];
+
+      // Filter for A/R Commission account (12200) and date range
+      const filteredTransactions = allLedgerData.filter((entry) => {
         const entryDate = new Date(
           entry.date || entry.transactionDate || entry.createdAt
         );
@@ -45,40 +66,15 @@ const FinancialReportsTradeAR = () => {
         );
       });
 
-      const reportData = [];
-      let runningBalance = 0;
-
-      // Add opening balance entry
-      reportData.push({
-        tradeNumber: "",
-        description: "Opening Balance",
-        type: "",
-        reference: "",
-        depDate: "",
-        amount: "Opening",
-        balance: runningBalance,
-        isOpening: true,
-      });
-
-      // Process each transaction
-      for (const transaction of filteredTransactions) {
-        const amount = parseFloat(transaction.amount || 0);
-        const debit = parseFloat(transaction.debit || 0);
-        const credit = parseFloat(transaction.credit || 0);
-
-        // Extract trade number from description or other fields
+      // Helper function to extract trade number from transaction
+      const extractTradeNumber = (transaction) => {
         let tradeNumber = "";
-        let cleanDescription = transaction.description || "";
+        const cleanDescription = transaction.description || "";
 
         // Try to extract trade number from description (e.g., "Trade #: 203 - ...")
         const tradeMatch = cleanDescription.match(/Trade #: (\d+)/i);
         if (tradeMatch) {
           tradeNumber = tradeMatch[1];
-          // Remove the trade number prefix from description
-          cleanDescription = cleanDescription.replace(
-            /^Trade #: \d+\s*-\s*/i,
-            ""
-          );
         } else {
           // Fallback to other fields
           tradeNumber =
@@ -96,10 +92,75 @@ const FinancialReportsTradeAR = () => {
           }
         }
 
+        return tradeNumber;
+      };
+
+      // Sort transactions by trade number (ascending), then by date within same trade number
+      filteredTransactions.sort((a, b) => {
+        const tradeNumA = extractTradeNumber(a);
+        const tradeNumB = extractTradeNumber(b);
+
+        // Convert to numbers for proper numeric sorting
+        // Empty or invalid trade numbers go to the end (treated as very large number)
+        const numA =
+          tradeNumA && !isNaN(parseInt(tradeNumA, 10))
+            ? parseInt(tradeNumA, 10)
+            : Number.MAX_SAFE_INTEGER;
+        const numB =
+          tradeNumB && !isNaN(parseInt(tradeNumB, 10))
+            ? parseInt(tradeNumB, 10)
+            : Number.MAX_SAFE_INTEGER;
+
+        // First sort by trade number
+        if (numA !== numB) {
+          return numA - numB;
+        }
+
+        // If trade numbers are equal, sort by date
+        const dateA = new Date(a.date || a.transactionDate || a.createdAt);
+        const dateB = new Date(b.date || b.transactionDate || b.createdAt);
+        return dateA - dateB;
+      });
+
+      const reportData = [];
+      let runningBalance = 0;
+
+      // Add opening balance entry
+      reportData.push({
+        tradeNumber: "",
+        description: "Opening Balance",
+        type: "",
+        reference: "",
+        depDate: "",
+        amount: "Opening",
+        balance: runningBalance,
+        isOpening: true,
+      });
+
+      // Process each transaction sorted by trade number
+      for (const transaction of filteredTransactions) {
+        const amount = parseFloat(transaction.amount || 0);
+        const debit = parseFloat(transaction.debit || 0);
+        const credit = parseFloat(transaction.credit || 0);
+
+        // Extract trade number using the helper function
+        const tradeNumber = extractTradeNumber(transaction);
+        let cleanDescription = transaction.description || "";
+
+        // Remove the trade number prefix from description if it exists
+        const tradeMatch = cleanDescription.match(/Trade #: (\d+)/i);
+        if (tradeMatch) {
+          cleanDescription = cleanDescription.replace(
+            /^Trade #: \d+\s*-\s*/i,
+            ""
+          );
+        }
+
         // Determine if this is a receivable (debit) or payment (credit)
+        // Based on the pattern: positive amounts decrease balance, negative amounts increase balance
         if (debit > 0) {
-          // This is a receivable (commission earned)
-          runningBalance += debit;
+          // This is a receivable (commission earned) - positive amount decreases balance
+          runningBalance -= debit;
 
           reportData.push({
             tradeNumber: tradeNumber,
@@ -117,8 +178,8 @@ const FinancialReportsTradeAR = () => {
             isOpening: false,
           });
         } else if (credit > 0) {
-          // This is a payment (commission paid out)
-          runningBalance -= credit;
+          // This is a payment (commission paid out) - negative amount increases balance
+          runningBalance += credit;
 
           reportData.push({
             tradeNumber: tradeNumber,
@@ -137,9 +198,6 @@ const FinancialReportsTradeAR = () => {
           });
         }
       }
-
-      // Sort by date
-      reportData.sort((a, b) => new Date(a.depDate) - new Date(b.depDate));
 
       setReportData(reportData);
       setShowReport(true);
@@ -274,12 +332,12 @@ const FinancialReportsTradeAR = () => {
                     <div className="flex items-center justify-center mb-2">
                       <img
                         src={logo}
-                        alt="Bestway Real Estate Ltd. Logo"
+                        alt="ABC Realty Inc. Logo"
                         className="w-16 h-16"
                       />
                     </div>
                     <p className="text-sm text-gray-600">
-                    Homelife Top Star Realty  Inc., Brokerage
+                    ABC Realty Inc., Brokerage
                     </p>
                   </div>
 
@@ -328,7 +386,7 @@ const FinancialReportsTradeAR = () => {
                         <th className="border border-gray-300 px-3 py-2 text-left text-xs font-bold">
                           REFERENCE
                         </th>
-                        <th className="border border-gray-300 px-3 py-2 text-center text-xs font-bold">
+                        <th className="border border-gray-300 px-3 py-2 text-center text-xs font-bold min-w-[110px]">
                           DEP. DATE
                         </th>
                         <th className="border border-gray-300 px-3 py-2 text-right text-xs font-bold">
@@ -366,7 +424,7 @@ const FinancialReportsTradeAR = () => {
                           <td className="border border-gray-300 px-3 py-2 text-xs">
                             {entry.reference}
                           </td>
-                          <td className="border border-gray-300 px-3 py-2 text-center text-xs">
+                          <td className="border border-gray-300 px-3 py-2 text-center text-xs min-w-[110px] whitespace-nowrap">
                             {entry.depDate}
                           </td>
                           <td className="border border-gray-300 px-3 py-2 text-right text-xs">

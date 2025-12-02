@@ -1313,10 +1313,10 @@ const TradeInfo = ({ user }) => {
       </style>
       </head><body>
         <div class="header">
-          <img src="/logo.jpeg" alt="Homelife Top Star Realty Inc. Logo" onerror="console.log('Logo failed to load: ' + this.src); this.style.display='none';" />
-                  <div style="font-size: 20px; font-weight: bold; margin-top: 8px;">Homelife Top Star Realty Inc., Brokerage</div>
-        <div>9889 Markham Road, Suite 201 <br/> Markham, Ontario L6E OB7</div>
-        <div>Phone: 905-209-1400 &nbsp; Fax: 905-209-1403</div>
+          <img src="/logo3.jpg" alt="ABC Realty Inc. Logo" onerror="console.log('Logo failed to load: ' + this.src); this.style.display='none';" />
+                  <div style="font-size: 20px; font-weight: bold; margin-top: 8px;">ABC Realty Inc., Brokerage</div>
+        <div>634 Champlain St <br/> Dieppe, NB E1A 1P4</div>
+        <div>Phone: 123 456 7890 &nbsp; Fax: 123 456 7891</div>
         </div>
         <br/>
         <div>${data.date}</div>
@@ -1358,7 +1358,7 @@ const TradeInfo = ({ user }) => {
         <div>Closing Scheduled for ${data.closingDate}.</div>
         <div>Our reference number is ${data.referenceNumber}.</div>
         <br/>
-        <div style="font-weight: bold;">Please make cheque payable to Homelife Top Star Realty Inc., Brokerage or adding by EFT using the Bank Details below:</div>
+        <div style="font-weight: bold;">Please make cheque payable to ABC Realty Inc., Brokerage or adding by EFT using the Bank Details below:</div>
         <div class="bank-details">
           <b>Bank:</b> The Toronoto Dominion Bank<br/>
           <b>Institution:</b> 004<br/>
@@ -1366,7 +1366,7 @@ const TradeInfo = ({ user }) => {
           <b>Account:</b> 520-6067<br/>
         </div>
         <div class="footer">
-          Please feel free to contact our Deals department should you require more information/clarification. 905-209-1400. Or E-mail administrator@homelifetopstar.com 
+          Please feel free to contact our Deals department should you require more information/clarification. 123 456 7890. Or E-mail administrator@homelifetopstar.com 
 .<br/><br/>
           Sincerely,<br/>
           Daphney Roy<br/>
@@ -2026,10 +2026,10 @@ const TradeInfo = ({ user }) => {
       </head>
       <body>
         <div class="header">
-          <img src="/logo.jpeg" alt="Homelife Top Star Realty Inc. Logo" onerror="console.log('Logo failed to load: ' + this.src); this.style.display='none';" />
-                  <div class="company-title">Homelife Top Star Realty Inc., Brokerage</div>
-        <div class="company-address">9889 Markham Road, Suite 201 Markham, Ontario L6E OB7</div>
-          <div>Office: 905-209-1400 | Fax: 905-209-1403</div>
+          <img src="/logo3.jpg" alt="ABC Realty Inc. Logo" onerror="console.log('Logo failed to load: ' + this.src); this.style.display='none';" />
+                  <div class="company-title">ABC Realty Inc., Brokerage</div>
+        <div class="company-address">634 Champlain St Dieppe, NB E1A 1P4</div>
+          <div>Office: 123 456 7890 | Fax: 123 456 7891</div>
         </div>
         <div class="section">
           <div>${date}</div>
@@ -2091,7 +2091,7 @@ const TradeInfo = ({ user }) => {
               ? `
           <div class="bank-details">
             <br/>
-            <b>Please make cheque payable to Homelife Top Star Realty Inc., Brokerage or adding by EFT using the Bank Details below:</b><br/>
+            <b>Please make cheque payable to ABC Realty Inc., Brokerage or adding by EFT using the Bank Details below:</b><br/>
             Bank: TD Canada Trust<br/>
             Institution: 004<br/>
             Transit: 12892<br/>
@@ -2102,15 +2102,15 @@ const TradeInfo = ({ user }) => {
           }
         </div>
         <div class="footer">
-          Please feel free to contact our deals department should you require more information/clarification. 905-209-1400. Or E-mail administrator@homelifetopstar.com 
+          Please feel free to contact our deals department should you require more information/clarification. 123 456 7890. Or E-mail administrator@homelifetopstar.com 
 .<br/><br/>
           Sincerely,<br/>
           Administrator<br/>
-                  Homelife Top Star Realty Inc., Brokerage<br/>
-       9889 Markham Road, Suite 201<br/>
-        Markham, Ontario L6E OB7<br/>
-                  Office:905-209-1400<br/>
-        Fax: 905-209-1403<br/>
+                  ABC Realty Inc., Brokerage<br/>
+       634 Champlain St<br/>
+        Dieppe, NB E1A 1P4<br/>
+                  Office:123 456 7890<br/>
+        Fax: 123 456 7891<br/>
           admin@homelifetopstar.com 
         </div>
       </body>
@@ -2175,10 +2175,10 @@ const TradeInfo = ({ user }) => {
       </head>
       <body>
         <div class="header">
-          <img src="/logo.jpeg" alt="Homelife Top Star Realty Inc. Logo" onerror="console.log('Logo failed to load: ' + this.src); this.style.display='none';" />
-          <div class="company-title">Homelife Top Star Realty Inc., Brokerage</div>
-          <div class="company-address">9889 Markham Road, Suite 201 Markham, Ontario L6E OB7</div>
-          <div>Phone: 905-209-1400 | Fax: 905-209-1403</div>
+          <img src="/logo3.jpg" alt="ABC Realty Inc. Logo" onerror="console.log('Logo failed to load: ' + this.src); this.style.display='none';" />
+          <div class="company-title">ABC Realty Inc., Brokerage</div>
+          <div class="company-address">634 Champlain St Dieppe, NB E1A 1P4</div>
+          <div>Phone: 123 456 7890 | Fax: 123 456 7891</div>
         </div>
         <div class="section">
           <div>${date}</div>
@@ -2276,7 +2276,7 @@ const TradeInfo = ({ user }) => {
       return sum + (parseFloat(record.amount) || 0);
     }, 0);
 
-    if (keyInfoData.classification === "LISTING SIDE") {
+    if (keyInfoData.classification === "LISTING SIDE" || keyInfoData.classification === "AGENT DOUBLE ENDER") {
       // Check if we hold is "Yes" in any trust record
       const weHoldYes = trustRecords.some((record) => record.weHold === "Yes");
 

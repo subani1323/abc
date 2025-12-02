@@ -251,7 +251,7 @@ const ReconcileCommissionTrust = () => {
       <!DOCTYPE html>
       <html>
         <head>
-          <title>Bestway Real Estate Ltd., Brokerage Commission Trust Account Reconciliation</title>
+          <title>ABC Realty Inc., Brokerage Commission Trust Account Reconciliation</title>
           <style>
             body { font-family: Arial, sans-serif; margin: 20px; line-height: 1.4; font-size: 11px; }
             .header { text-align: center; margin-bottom: 40px; }
@@ -284,8 +284,8 @@ const ReconcileCommissionTrust = () => {
         </head>
         <body>
           <div class="header">
-            <img src="/logo1.jpg" alt="Bestway Real Estate Ltd. Logo" class="logo">
-            <div class="company-name">Bestway Real Estate Ltd., Brokerage</div>
+            <img src="/logo3.jpg" alt="ABC Realty Inc. Logo" class="logo">
+            <div class="company-name">ABC Realty Inc., Brokerage</div>
             <div class="report-title">Commission Trust XXXX6067 GL#10004 Account Reconciliation</div>
             <div class="date-info">As of ${(() => {
               // Parse the date string to avoid timezone issues

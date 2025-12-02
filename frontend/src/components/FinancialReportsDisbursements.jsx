@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import Navbar from "./Navbar";
 import { FaArrowLeft, FaPrint } from "react-icons/fa";
 import axiosInstance from "../config/axios";
-import logo from "../Assets/logo1.jpg";
+import logo from "../Assets/logo3.jpg";
 
 const FinancialReportsDisbursements = () => {
   const navigate = useNavigate();
@@ -423,12 +423,12 @@ const FinancialReportsDisbursements = () => {
                     <div className="flex items-center justify-center mb-2">
                       <img
                         src={logo}
-                        alt="Bestway Real Estate Ltd. Logo"
+                        alt="ABC Realty Inc. Logo"
                         className="w-16 h-16"
                       />
                     </div>
                     <p className="text-sm text-gray-600">
-                    Homelife Top Star Realty  Inc., Brokerage
+                    ABC Realty Inc., Brokerage
                     </p>
                   </div>
 

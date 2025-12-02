@@ -28,6 +28,50 @@ const getNextAPNumber = () => {
   return newAPNumber;
 };
 
+// Invoice Number generation utility - fetches from backend to ensure uniqueness
+const getNextInvoiceNumber = async () => {
+  try {
+    const response = await axiosInstance.get("/general-account-eft");
+    const existingEFTs = response.data || [];
+
+    // Find the highest invoice number (could be numeric or string)
+    let maxNumber = 3000; // Start from 3000 to match EFT numbering
+    existingEFTs.forEach((eft) => {
+      if (eft.invoiceNumber) {
+        // Try to extract numeric part from invoice number
+        const invoiceNum = eft.invoiceNumber.toString();
+        // Remove any non-numeric characters and get the number
+        const numericPart = invoiceNum.replace(/\D/g, "");
+        if (numericPart) {
+          const num = parseInt(numericPart);
+          if (num > maxNumber) maxNumber = num;
+        }
+      }
+    });
+
+    // Generate next invoice number (just the number, e.g., 3016, 3017, etc.)
+    const nextNumber = maxNumber + 1;
+    return nextNumber.toString();
+  } catch (error) {
+    console.error("Error fetching invoice numbers:", error);
+    // Fallback: use localStorage counter
+    const lastInvoiceNumber = localStorage.getItem("lastInvoiceNumber");
+    let nextNumber = 3000; // Start from 3000
+
+    if (lastInvoiceNumber) {
+      // Extract numeric part from last invoice number
+      const numericPart = lastInvoiceNumber.toString().replace(/\D/g, "");
+      if (numericPart) {
+        nextNumber = parseInt(numericPart) + 1;
+      }
+    }
+
+    const newInvoiceNumber = nextNumber.toString();
+    localStorage.setItem("lastInvoiceNumber", newInvoiceNumber);
+    return newInvoiceNumber;
+  }
+};
+
 const GeneralAccountPayments = () => {
   const [activeTab, setActiveTab] = useState("ap-expense");
   const [vendors, setVendors] = useState([]);
@@ -141,15 +185,11 @@ const GeneralAccountPayments = () => {
     }
   };
 
-  // Fetch next EFT# when payment form is shown
+  // Auto-generate invoice number when form is shown
   useEffect(() => {
     if (showForm) {
-      axiosInstance.get("/general-account-eft").then((res) => {
-        // Find the max EFT number and increment for next
-        const maxEFT = res.data.reduce((max, eft) => {
-          return eft.eftNumber > max ? eft.eftNumber : max;
-        }, 0);
-        setPaymentForm((prev) => ({ ...prev, eftNumber: maxEFT + 1 }));
+      getNextInvoiceNumber().then((invoiceNumber) => {
+        setPaymentForm((prev) => ({ ...prev, eftNumber: invoiceNumber }));
       });
     }
   }, [showForm]);
@@ -203,14 +243,29 @@ const GeneralAccountPayments = () => {
   };
 
   const getVendorOrCompanyName = () => {
-    if (
-      apExpenseForm.selectedVendor?.companyName &&
-      apExpenseForm.selectedVendor.companyName.trim() !== ""
-    ) {
-      return apExpenseForm.selectedVendor.companyName;
-    }
     if (apExpenseForm.selectedVendor) {
-      return `${apExpenseForm.selectedVendor.firstName} ${apExpenseForm.selectedVendor.lastName}`;
+      const hasCompanyName =
+        apExpenseForm.selectedVendor.companyName &&
+        apExpenseForm.selectedVendor.companyName.trim() !== "";
+      const hasLastName =
+        apExpenseForm.selectedVendor.lastName &&
+        apExpenseForm.selectedVendor.lastName.trim() !== "";
+
+      if (hasCompanyName && hasLastName) {
+        // Show company name and last name
+        return `${apExpenseForm.selectedVendor.companyName} ${apExpenseForm.selectedVendor.lastName}`;
+      } else if (hasCompanyName) {
+        // Only company name available
+        return apExpenseForm.selectedVendor.companyName;
+      } else if (hasLastName) {
+        // Show first name and last name
+        return `${apExpenseForm.selectedVendor.firstName || ""} ${
+          apExpenseForm.selectedVendor.lastName
+        }`.trim();
+      } else if (apExpenseForm.selectedVendor.firstName) {
+        // Only first name available
+        return apExpenseForm.selectedVendor.firstName;
+      }
     }
     return "";
   };
@@ -452,14 +507,29 @@ const GeneralAccountPayments = () => {
 
     // Helper to get company or vendor name
     const getVendorOrCompanyName = () => {
-      if (
-        transaction.vendorId?.companyName &&
-        transaction.vendorId.companyName.trim() !== ""
-      ) {
-        return transaction.vendorId.companyName;
-      }
       if (transaction.vendorId) {
-        return `${transaction.vendorId.firstName} ${transaction.vendorId.lastName}`;
+        const hasCompanyName =
+          transaction.vendorId.companyName &&
+          transaction.vendorId.companyName.trim() !== "";
+        const hasLastName =
+          transaction.vendorId.lastName &&
+          transaction.vendorId.lastName.trim() !== "";
+
+        if (hasCompanyName && hasLastName) {
+          // Show company name and last name
+          return `${transaction.vendorId.companyName} ${transaction.vendorId.lastName}`;
+        } else if (hasCompanyName) {
+          // Only company name available
+          return transaction.vendorId.companyName;
+        } else if (hasLastName) {
+          // Show first name and last name
+          return `${transaction.vendorId.firstName || ""} ${
+            transaction.vendorId.lastName
+          }`.trim();
+        } else if (transaction.vendorId.firstName) {
+          // Only first name available
+          return transaction.vendorId.firstName;
+        }
       }
       return transaction.recipient || "";
     };
@@ -497,13 +567,18 @@ const GeneralAccountPayments = () => {
 
       setLocalEftButtonDisabled(true);
       try {
-        // 1. Get next EFT number
-        const eftsRes = await axiosInstance.get("/general-account-eft");
-        let maxEFT = 299;
-        for (const eft of eftsRes.data) {
-          if (eft.eftNumber > maxEFT) maxEFT = eft.eftNumber;
+        // 1. Get EFT number - use existing if available, otherwise get next from backend counter
+        let nextEFTNumber;
+        if (transaction.eftNumber) {
+          // Transaction already has an EFT number (assigned when created)
+          nextEFTNumber = transaction.eftNumber;
+        } else {
+          // Get next EFT number from backend counter (ensures sequential numbering)
+          const nextEFTRes = await axiosInstance.get(
+            "/general-account-eft/next-number"
+          );
+          nextEFTNumber = nextEFTRes.data.eftNumber;
         }
-        const nextEFTNumber = maxEFT + 1;
 
         // 2. Update the transaction to mark EFT as created
         await axiosInstance.put(`/general-account-eft/${transaction._id}`, {
@@ -1049,9 +1124,9 @@ const GeneralAccountPayments = () => {
                         name="eftNumber"
                         value={paymentForm.eftNumber}
                         onChange={handlePaymentFormChange}
-                        className="block w-full rounded-md border-gray-300 shadow-sm"
-                        required
-                        onBlur={handleInvoiceBlur}
+                        className="block w-full rounded-md border-gray-300 shadow-sm bg-gray-50"
+                        readOnly
+                        title="Invoice number is auto-generated"
                       />
                     </div>
                     <div>
@@ -1209,10 +1284,27 @@ const GeneralAccountPayments = () => {
                           </td>
                           <td className="px-4 py-2 border-b text-center">
                             {tx.vendorId
-                              ? tx.vendorId.companyName &&
-                                tx.vendorId.companyName.trim() !== ""
-                                ? tx.vendorId.companyName
-                                : `${tx.vendorId.firstName} ${tx.vendorId.lastName}`
+                              ? (() => {
+                                  const hasCompanyName =
+                                    tx.vendorId.companyName &&
+                                    tx.vendorId.companyName.trim() !== "";
+                                  const hasLastName =
+                                    tx.vendorId.lastName &&
+                                    tx.vendorId.lastName.trim() !== "";
+
+                                  if (hasCompanyName && hasLastName) {
+                                    return `${tx.vendorId.companyName} ${tx.vendorId.lastName}`;
+                                  } else if (hasCompanyName) {
+                                    return tx.vendorId.companyName;
+                                  } else if (hasLastName) {
+                                    return `${tx.vendorId.firstName || ""} ${
+                                      tx.vendorId.lastName
+                                    }`.trim();
+                                  } else if (tx.vendorId.firstName) {
+                                    return tx.vendorId.firstName;
+                                  }
+                                  return tx.recipient || "";
+                                })()
                               : tx.recipient}
                           </td>
                           <td className="px-4 py-2 border-b text-center">

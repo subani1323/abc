@@ -811,7 +811,7 @@ const TradeEditModal = ({ trade, onClose, onUpdate }) => {
       return sum + (parseFloat(record.amount) || 0);
     }, 0);
 
-    if (keyInfoData.classification === "LISTING SIDE") {
+    if (keyInfoData.classification === "LISTING SIDE" || keyInfoData.classification === "AGENT DOUBLE ENDER") {
       // Check if we hold is "Yes" in any trust record
       const weHoldYes = trustRecords.some((record) => record.weHold === "Yes");
 

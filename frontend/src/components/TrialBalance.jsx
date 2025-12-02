@@ -8,7 +8,7 @@ import FinanceSidebar from "./FinanceSidebar";
 
 import { scannedAccounts } from "./ChartOfAccountsMenu.jsx";
 
-import logo from "../Assets/logo1.jpg";
+import logo from "../Assets/logo3.jpg";
 
 import { toast } from "react-toastify";
 
@@ -250,7 +250,7 @@ const TrialBalance = () => {
               />
 
               <h2 className="text-xl font-bold text-gray-800 mb-1 text-center">
-                Bestway Real Estate Ltd., Brokerage
+                ABC Realty Inc., Brokerage
               </h2>
 
               <div className="text-base font-semibold mb-1">
